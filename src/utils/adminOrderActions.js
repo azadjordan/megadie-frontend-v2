@@ -33,7 +33,7 @@ export const ADMIN_ORDER_ACTION_LABELS = Object.freeze({
   'delivery-assignment': 'Delivery worker',
   'mark-delivered': 'Mark delivered', 'create-invoice': 'Create invoice',
   'add-payment': 'Record payment', 'finalize-stock': 'Finalize stock', 'open-order': 'Open order',
-  'send-worker': 'Send to worker', 'view-packing': 'View packing', 'review-help': 'Review issue',
+  'send-worker': 'Assign packing', 'view-packing': 'View packing', 'review-help': 'Review issue',
   assignment: 'Packing worker', 'delivery-details': 'Delivery / courier details',
   'copy-summary': 'Copy order summary', 'legacy-packing': 'Manual packing message',
   'review-reports': 'Review stock reports', 'delete-order': 'Delete order', pdf: 'View invoice PDF',
@@ -256,7 +256,7 @@ export function getAdminOrderActionState(order, now = Date.now()) {
   if (active && fulfillment.isShipping) secondary.push(buildAction('delivery-assignment'));
   const paymentAction = getAdminOrderBillingAction(order);
   if (paymentAction) secondary.push(paymentAction);
-  if (active && !inDelivery && fulfillment.isShipping) secondary.push(buildAction('assignment', { label: published ? 'Packing worker' : 'Send to worker' }));
+  if (active && !inDelivery && fulfillment.isShipping) secondary.push(buildAction('assignment', { label: published ? 'Packing worker' : 'Assign packing' }));
   if (published || stock.checksPending > 0) secondary.push(buildAction('view-packing', { label: active ? 'View packing' : 'Packing history' }));
   secondary.push(buildAction('delivery-details'), buildAction('copy-summary'));
   if (active && !inDelivery && !published) secondary.push(buildAction('legacy-packing'));

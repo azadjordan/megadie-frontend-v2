@@ -1164,7 +1164,7 @@ export default function AdminOrderDetailsPage() {
           {tabsNode}
           {renderActiveTab()}
           <AdminPackingPanel order={order} />
-          {["Shipping", "Delivered"].includes(order.status) && <DeliveryAssignmentPanel orderId={orderId} />}
+          {["Shipping", "Delivered"].includes(order.status) && <DeliveryAssignmentPanel orderId={orderId} assignmentOnly />}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">

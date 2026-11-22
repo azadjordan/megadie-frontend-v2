@@ -1,6 +1,5 @@
 const labels = { waiting: 'Waiting for packing', ready: 'Ready to deliver', out: 'Out for delivery', returned: 'Back in store', delivered: 'Delivered', cancelled: 'Cancelled' };
-export const deliveryLabel = task => !task.worker && task.status === 'Shipping' && ['ready', 'returned'].includes(task.deliveryState)
-  ? 'Waiting for delivery assignment' : labels[task.deliveryState] || 'Delivery';
+export const deliveryLabel = task => labels[task.deliveryState] || 'Delivery';
 export const deliveryTone = task => task.deliveryState === 'delivered' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : task.deliveryState === 'returned' ? 'bg-amber-50 text-amber-900 ring-amber-200' : task.deliveryState === 'waiting' || task.deliveryState === 'cancelled' ? 'bg-slate-100 text-slate-700 ring-slate-200' : 'bg-blue-50 text-blue-800 ring-blue-200';
 
 export function deliveryMapAction(delivery) {

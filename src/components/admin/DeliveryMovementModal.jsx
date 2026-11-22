@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { FiArchive, FiCheckCircle, FiRefreshCw, FiRotateCcw, FiTruck } from 'react-icons/fi';
+import { FiArchive, FiCheckCircle, FiRefreshCw, FiRotateCcw, FiTruck, FiUserCheck } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import DeliveryAssignmentDialog from '../packing/DeliveryAssignmentDialog';
 import PackingDialog from '../packing/PackingDialog';
@@ -39,11 +39,12 @@ function MovementDialog({ order, action, onClose, onSaved }) {
   const closed = view && view.status !== 'Shipping';
   const alreadyReshelved = action === 'reshelved' && view?.movement?.slotsReturnedAt && !view?.holdsGoods && !closed;
   const staleAction = closed || (action === 'departed' && view?.isOut) || (action === 'returned' && !view?.isOut) || (action === 'reshelved' && (!view?.holdsGoods || view?.isOut));
-  const reason = !historyOnly && !['returned', 'reshelved'].includes(action) ? view?.readyReason : '';
+  const reason = action === 'departed' ? view?.departureReadyReason ?? view?.readyReason
+    : !historyOnly && !['returned', 'reshelved'].includes(action) ? view?.readyReason : '';
   async function finish() { if (onSaved) await onSaved(); else onClose(); }
   async function submit(event) {
     event.preventDefault();
-    if (!view || lock.current || needsRefresh || isFetching || staleAction) return;
+    if (!view || lock.current || needsRefresh || isFetching || staleAction || reason) return;
     if (action === 'reshelved' && !confirmedReturn) return;
     if (invalidMethod) return;
     lock.current = true; setError('');
@@ -72,11 +73,11 @@ function MovementDialog({ order, action, onClose, onSaved }) {
       {!historyOnly && !staleAction && <form onSubmit={submit} className="space-y-4">
         <p className="text-sm leading-6 text-slate-600">{collection ? 'The customer has received the complete order from the store.' : config.text}</p>
         {['departed', 'delivered'].includes(action) && <div className="space-y-3 rounded-xl border border-slate-200 p-4">
-          {view.deliveryWorker ? <><p className="text-sm text-slate-500">Delivery worker</p><p className="text-lg font-semibold">{view.deliveryWorker.name}</p><button type="button" onClick={() => setAssigning(true)} disabled={isLoading || needsRefresh} className="min-h-11 text-sm font-medium text-indigo-700 underline">Change delivery worker</button></>
+          {view.deliveryWorker ? <><p className="text-sm text-slate-500">Delivery worker</p><p className="text-lg font-semibold">{view.deliveryWorker.name}</p><button type="button" onClick={() => setAssigning(true)} disabled={isLoading || needsRefresh} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-indigo-700 underline"><FiUserCheck aria-hidden="true" />Change delivery worker</button></>
             : view.isOut ? <p className="text-sm font-medium">Handed to: {view.movement?.handler || 'Not recorded'}</p> : <>
-              <button type="button" className={button + ' border border-slate-200 text-indigo-700'} disabled={isLoading || needsRefresh} onClick={() => setAssigning(true)}>Assign delivery worker</button>
               <label className="block text-sm font-medium">Delivery method<select aria-label="Delivery method" value={method} onChange={e => { setMethod(e.target.value); setHandler(''); }} disabled={isLoading || needsRefresh} className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base"><option value="">Choose delivery method</option>{[...deliveryOwners].map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="courier">Courier</option><option value="collection">Customer collection</option></select></label>
               {method === 'courier' && <label className="block text-sm font-medium">Courier name<input value={handler} onChange={e => setHandler(e.target.value)} maxLength={120} required disabled={isLoading || needsRefresh} className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2" /></label>}
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-indigo-700 underline" disabled={isLoading || needsRefresh} onClick={() => setAssigning(true)}><FiUserCheck aria-hidden="true" />Assign delivery worker</button>
             </>}
         </div>}
         {view.manualPreparation && ['departed', 'delivered'].includes(action) && <p className="text-xs leading-5 text-slate-500">The complete order must be prepared from its reserved slots.</p>}
