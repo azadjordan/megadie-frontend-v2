@@ -18,6 +18,57 @@ const ADMIN_PAYMENT_SORTS = [
   "oldest",
 ];
 
+const pendingPaymentKeys = new Map();
+export const PAYMENT_RETRY_MESSAGE = "The payment result is unclear. Retry with the same details to check it.";
+
+export function isPaymentResultUncertain(error) {
+  return Boolean(error && (typeof error.status !== "number" || error.status >= 500));
+}
+
+async function submitPayment(api, baseQuery, url, body) {
+  const { userInfo, sessionGeneration } = api.getState().auth;
+  const actorId = userInfo?._id;
+  const details = new TextEncoder().encode(JSON.stringify([actorId, url, body]));
+  const digest = await crypto.subtle.digest("SHA-256", details);
+  if (api.getState().auth.sessionGeneration !== sessionGeneration) {
+    return { error: { status: "CUSTOM_ERROR", error: "Your sign-in changed. Review the payment before submitting again." } };
+  }
+  const fingerprint = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+  const storageKey = `megadie.pendingPayment.${fingerprint}`;
+  let key = pendingPaymentKeys.get(storageKey);
+  try {
+    key ||= sessionStorage.getItem(storageKey);
+  } catch {
+    // The in-memory key still supports retries when storage is unavailable.
+  }
+  key ||= crypto.randomUUID();
+  pendingPaymentKeys.set(storageKey, key);
+  try {
+    sessionStorage.setItem(storageKey, key);
+  } catch {
+    // Retain the in-memory key.
+  }
+
+  const result = await baseQuery({
+    url,
+    method: "POST",
+    headers: { "Idempotency-Key": key },
+    body,
+    timeout: 20000,
+  });
+  if (!isPaymentResultUncertain(result.error) && pendingPaymentKeys.get(storageKey) === key) {
+    pendingPaymentKeys.delete(storageKey);
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      // Storage may be unavailable.
+    }
+  }
+  return result;
+}
+
 function getInvoiceTagId(invoice) {
   if (!invoice) return "";
   if (typeof invoice === "string") return invoice;
@@ -60,17 +111,12 @@ export const paymentsApiSlice = apiSlice.injectEndpoints({
     }),
 
     addPaymentToInvoice: builder.mutation({
-      query: (arg) => {
-        const body = { ...(arg || {}) };
-        delete body.invoiceId;
+      queryFn: ({ invoiceId, ...body }, api, _options, baseQuery) => {
         delete body.orderId;
-        return {
-          url: `/payments/from-invoice/${arg?.invoiceId}`,
-          method: "POST",
-          body,
-        };
+        return submitPayment(api, baseQuery, `/payments/from-invoice/${invoiceId}`, body);
       },
-      invalidatesTags: (_result, _error, arg) => {
+      invalidatesTags: (_result, error, arg) => {
+        if (isPaymentResultUncertain(error)) return [];
         const tags = [
           { type: "Invoice", id: arg?.invoiceId },
           { type: "Invoice", id: "LIST" },
@@ -99,12 +145,11 @@ export const paymentsApiSlice = apiSlice.injectEndpoints({
     }),
 
     allocateCustomerPayment: builder.mutation({
-      query: ({ userId, ...body }) => ({
-        url: `/payments/customer/${userId}/allocate`,
-        method: "POST",
-        body,
-      }),
-      invalidatesTags: (result) => {
+      queryFn: ({ userId, ...body }, api, _options, baseQuery) => {
+        return submitPayment(api, baseQuery, `/payments/customer/${userId}/allocate`, body);
+      },
+      invalidatesTags: (result, error) => {
+        if (isPaymentResultUncertain(error)) return [];
         const tags = [
           { type: "Invoice", id: "SUMMARY" },
           { type: "Invoice", id: "LIST" },

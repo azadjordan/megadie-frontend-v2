@@ -268,7 +268,7 @@ export default function AdminOrdersPage() {
     useLazyGetInvoicePdfQuery();
   const [finalizeAllocations, { isLoading: isFinalizing }] =
     useFinalizeOrderAllocationsMutation();
-  const [addPaymentToInvoice, { isLoading: isAddingPayment, error: addPaymentError }] =
+  const [addPaymentToInvoice, { isLoading: isAddingPayment, error: addPaymentError, reset: resetAddPayment }] =
     useAddPaymentToInvoiceMutation();
   const [
     updateOrderDelivery,
@@ -751,6 +751,7 @@ export default function AdminOrdersPage() {
       return;
     }
 
+    resetAddPayment();
     setPaymentTarget({ order, invoice });
     setPaymentForm(buildPaymentDefaults(invoice));
     setPaymentFieldErrors({});

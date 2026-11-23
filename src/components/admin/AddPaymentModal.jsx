@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import ErrorMessage from "../common/ErrorMessage";
+import { isPaymentResultUncertain, PAYMENT_RETRY_MESSAGE } from "../../features/payments/paymentsApiSlice";
 
 function modalLabel(id) {
   return `add-payment-${id}`;
@@ -24,6 +25,7 @@ export default function AddPaymentModal({
     "Company Account",
   ];
   const errors = fieldErrors || {};
+  const canRetry = isPaymentResultUncertain(error);
 
   const fieldClass = (hasError) =>
     [
@@ -40,7 +42,7 @@ export default function AddPaymentModal({
         backdropMouseDown.current = e.target === e.currentTarget;
       }}
       onMouseUp={(e) => {
-        if (backdropMouseDown.current && e.target === e.currentTarget) {
+        if (backdropMouseDown.current && e.target === e.currentTarget && !isSaving) {
           onClose();
         }
         backdropMouseDown.current = false;
@@ -69,6 +71,7 @@ export default function AddPaymentModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isSaving}
             className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:text-slate-900"
           >
             Close
@@ -76,7 +79,7 @@ export default function AddPaymentModal({
         </div>
 
         <div className="px-4 py-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+          <fieldset disabled={isSaving} className="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div className="md:col-span-3">
               <label className="mb-1 block text-xs font-semibold text-slate-600">
                 Amount
@@ -190,7 +193,7 @@ export default function AddPaymentModal({
                 className="w-full rounded-xl bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
               />
             </div>
-          </div>
+          </fieldset>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
@@ -204,11 +207,12 @@ export default function AddPaymentModal({
                   : "bg-slate-900 hover:bg-slate-800",
               ].join(" ")}
             >
-              {isSaving ? "Saving..." : "Save payment"}
+              {isSaving ? "Saving..." : canRetry ? "Retry recording" : "Save payment"}
             </button>
             <button
               type="button"
               onClick={onClose}
+              disabled={isSaving}
               className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-900 ring-1 ring-slate-200 hover:bg-slate-50"
             >
               Cancel
@@ -217,7 +221,7 @@ export default function AddPaymentModal({
 
           {error ? (
             <div className="mt-3">
-              <ErrorMessage error={error} />
+              <ErrorMessage error={error} message={canRetry && PAYMENT_RETRY_MESSAGE} />
             </div>
           ) : null}
         </div>

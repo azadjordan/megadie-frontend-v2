@@ -12,6 +12,8 @@ import ErrorMessage from "../common/ErrorMessage";
 import useDebouncedValue from "../../hooks/useDebouncedValue";
 import { useGetUsersAdminQuery } from "../../features/users/usersApiSlice";
 import {
+  isPaymentResultUncertain,
+  PAYMENT_RETRY_MESSAGE,
   useAllocateCustomerPaymentMutation,
   useGetCustomerPaymentPreviewQuery,
 } from "../../features/payments/paymentsApiSlice";
@@ -93,6 +95,7 @@ export default function ReceiveCustomerPaymentModal({
   const [note, setNote] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [confirming, setConfirming] = useState(false);
+  const [saveError, setSaveError] = useState(null);
 
   const initialCustomerId = getUserId(initialCustomer);
   useEffect(() => {
@@ -108,6 +111,7 @@ export default function ReceiveCustomerPaymentModal({
     setNote("");
     setFieldErrors({});
     setConfirming(false);
+    setSaveError(null);
   }, [open, initialCustomerId, initialCustomer]);
 
   useEffect(() => {
@@ -166,8 +170,9 @@ export default function ReceiveCustomerPaymentModal({
     { skip: !open || !customerId }
   );
 
-  const [allocateCustomerPayment, { isLoading: isSaving, error: saveError }] =
+  const [allocateCustomerPayment, { isLoading: isSaving }] =
     useAllocateCustomerPaymentMutation();
+  const canRetry = isPaymentResultUncertain(saveError);
 
   if (!open) return null;
 
@@ -208,6 +213,7 @@ export default function ReceiveCustomerPaymentModal({
 
   const setField = (field, value) => {
     setConfirming(false);
+    setSaveError(null);
     if (field === "amount") setAmount(value);
     if (field === "paymentMethod") setPaymentMethod(value);
     if (field === "receivedBy") setReceivedBy(value);
@@ -265,6 +271,7 @@ export default function ReceiveCustomerPaymentModal({
       return;
     }
 
+    setSaveError(null);
     try {
       const res = await allocateCustomerPayment({
         userId: customerId,
@@ -278,8 +285,9 @@ export default function ReceiveCustomerPaymentModal({
       toast.success(res?.message || "Customer payment recorded.");
       onCompleted?.(res?.data);
       onClose();
-    } catch {
-      setConfirming(false);
+    } catch (error) {
+      setSaveError(error);
+      if (!isPaymentResultUncertain(error)) setConfirming(false);
     }
   };
 
@@ -465,11 +473,11 @@ export default function ReceiveCustomerPaymentModal({
                       : "bg-slate-900 hover:bg-slate-800",
                   ].join(" ")}
                 >
-                  {isSaving ? "Recording..." : "Confirm & Record Payment"}
+                  {isSaving ? "Recording..." : canRetry ? "Retry recording" : "Confirm & Record Payment"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setConfirming(false)}
+                  onClick={() => { setConfirming(false); setSaveError(null); }}
                   disabled={isSaving}
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-900 ring-1 ring-slate-200 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
                 >
@@ -780,7 +788,7 @@ export default function ReceiveCustomerPaymentModal({
 
           {saveError ? (
             <div className="mt-3">
-              <ErrorMessage error={saveError} />
+              <ErrorMessage error={saveError} message={canRetry && PAYMENT_RETRY_MESSAGE} />
             </div>
           ) : null}
         </div>

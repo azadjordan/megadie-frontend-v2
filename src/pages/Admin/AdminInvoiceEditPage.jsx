@@ -137,7 +137,7 @@ export default function AdminInvoiceEditPage() {
     useDeleteInvoiceByAdminMutation();
   const [
     addPaymentToInvoice,
-    { isLoading: isAddingPayment, error: addPaymentError },
+    { isLoading: isAddingPayment, error: addPaymentError, reset: resetAddPayment },
   ] = useAddPaymentToInvoiceMutation();
 
   const [invoiceDate, setInvoiceDate] = useState("");
@@ -153,9 +153,8 @@ export default function AdminInvoiceEditPage() {
   const [paymentFieldErrors, setPaymentFieldErrors] = useState({});
   const [loadedInvoiceKey, setLoadedInvoiceKey] = useState("");
 
-  const invoiceFormKey = invoice
-    ? `${invoice._id || invoice.id || id}:${invoice.updatedAt || ""}`
-    : "";
+  const invoiceFormPrefix = `${invoice?._id || invoice?.id || id}:`;
+  const invoiceFormKey = invoice ? `${invoiceFormPrefix}${invoice.updatedAt || ""}` : "";
 
   if (invoice && loadedInvoiceKey !== invoiceFormKey) {
     setInvoiceDate(toDateInputValue(getInvoiceDateValue(invoice)));
@@ -164,9 +163,11 @@ export default function AdminInvoiceEditPage() {
     setAdminNote(invoice.adminNote || "");
     setCancelReason(invoice.cancelReason || "");
     setSaved(false);
-    setShowAddPayment(false);
-    setPaymentForm(buildPaymentDefaults(invoice));
-    setPaymentFieldErrors({});
+    if (!showAddPayment || !loadedInvoiceKey.startsWith(invoiceFormPrefix)) {
+      setShowAddPayment(false);
+      setPaymentForm(buildPaymentDefaults(invoice));
+      setPaymentFieldErrors({});
+    }
     setLoadedInvoiceKey(invoiceFormKey);
   }
 
@@ -222,6 +223,7 @@ export default function AdminInvoiceEditPage() {
 
   const openAddPayment = () => {
     if (!canAddPayment) return;
+    resetAddPayment();
     setPaymentForm(buildPaymentDefaults(invoice));
     setPaymentFieldErrors({});
     setShowAddPayment(true);
@@ -286,7 +288,7 @@ export default function AdminInvoiceEditPage() {
 
   const onAddPayment = async () => {
     const invoiceId = invoice?._id || invoice?.id;
-    if (!invoiceId) return;
+    if (!invoiceId || isAddingPayment) return;
 
     const nextErrors = {};
 
