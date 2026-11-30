@@ -3,7 +3,7 @@ import { apiSlice } from "../../app/apiSlice";
 
 const ADMIN_ORDER_STATUSES = ["Processing", "Shipping", "Delivered", "Cancelled"];
 const ADMIN_ORDER_WORK_FILTERS = [
-  'needsAdmin', 'preparation', 'toInvoice', 'toDeliver', 'toFinalize',
+  'needsAdmin', 'preparation', 'toInvoice', 'courierPickup', 'toDeliver', 'toFinalize',
   'needsStockCheck',
   "noInvoice",
   "paymentDue",
@@ -19,6 +19,11 @@ export const ordersApiSlice = apiSlice.injectEndpoints({
     getOrderById: builder.query({
       query: (id) => `/orders/${id}`,
       providesTags: (result, _error, id) => [{ type: "Order", id }, ...(result?.data?.user?._id ? [{ type: "User", id: result.data.user._id }] : [])],
+    }),
+
+    updateCourierPickup: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/orders/${id}/courier-pickup`, method: 'PUT', body }),
+      invalidatesTags: (result, _error, { id }) => result ? [{ type: 'Order', id }, { type: 'Order', id: 'LIST' }] : [],
     }),
 
     getOrderMovement: builder.query({
@@ -194,6 +199,7 @@ export const ordersApiSlice = apiSlice.injectEndpoints({
 
 export const {
   useGetOrderMovementQuery,
+  useUpdateCourierPickupMutation,
   useUpdateOrderMovementMutation,
   useGetOrderByIdQuery,
   useLazyGetOrderByIdQuery,

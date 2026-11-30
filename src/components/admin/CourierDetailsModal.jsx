@@ -138,6 +138,7 @@ export default function CourierDetailsModal({
   onClose,
   onSubmit,
   onSaveOnly,
+  pickupPanel,
   onCopyDraft,
   onRefresh,
   isSaving = false,
@@ -163,7 +164,7 @@ export default function CourierDetailsModal({
   function onKeyDown(event) {
     if (event.key === "Escape" && !isSaving) { event.stopPropagation(); onClose(); }
     if (event.key !== "Tab") return;
-    const nodes = [...dialog.current.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href]")];
+    const nodes = [...dialog.current.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]")];
     const first = nodes[0], last = nodes.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -222,6 +223,7 @@ export default function CourierDetailsModal({
 
         <div className="grid gap-4 p-4 lg:grid-cols-[1fr_1fr]">
           <div className="space-y-4">
+            {pickupPanel}
             {!worker && (
             <section className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
               <div className="text-sm font-semibold text-slate-900">Pickup</div>
@@ -413,7 +415,7 @@ export default function CourierDetailsModal({
                 : "bg-slate-900 hover:bg-slate-800",
             ].join(" ")}
           >
-            {isSaving ? "Saving..." : needsSave && !readOnly ? "Save & Copy" : "Copy"}
+            {isSaving ? "Saving..." : needsSave && !readOnly ? "Save & Copy" : order?.courierPickup?.state === "needs_pickup" ? "Copy courier message" : "Copy"}
           </button>
         </div>
       </div>

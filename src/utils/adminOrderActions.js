@@ -203,6 +203,10 @@ function preparationFor(order, f) {
 }
 
 function deliveryFor(order, f) {
+  if (order.courierPickupState === 'review_booking') return display('Courier booking needs review', order.courierBooking?.courierName || '', 'followUp', 'delivery');
+  if (order.courierPickupState === 'needs_pickup') return display('Needs courier pickup', '', 'followUp', 'delivery');
+  if (order.courierPickupState === 'review_plan') return display('Delivery plan needed', '', 'followUp', 'delivery');
+  if (order.courierPickupState === 'booked') return display('Awaiting courier pickup', order.courierBooking?.courierName || '', 'active', 'delivery');
   if (f.isCancelled) return display('Cancelled', '', 'neutral', 'cancelled');
   if (f.isDelivered) return display(order.deliveryMovement?.method === 'collection' ? 'Collected' : 'Delivered', order.deliveredBy || '', 'complete', 'delivery');
   if (order.deliveryMovement?.departedAt && !order.deliveryMovement?.slotsReturnedAt) return order.deliveryMovement.returnedAt

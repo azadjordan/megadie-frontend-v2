@@ -11,7 +11,7 @@ import { needsMapReview } from "../../utils/customerLocation";
 import PackingDialog from "../packing/PackingDialog";
 
 const fields = details => ({ contactName: details?.contactName || '', phoneNumber: details?.phoneNumber || '', secondaryPhoneNumber: details?.secondaryPhoneNumber || '', address: details?.address || "", googleMapsUrl: details?.googleMapsUrl || "", notes: details?.notes || "" });
-const formFor = (sheet, workers) => ({ workerId: sheet.worker?.id || (workers.length === 1 ? workers[0]._id : ""), mode: !sheet.sentAt && sheet.deliveryWorker ? "prepare_only" : sheet.preparationMode || "prepare_only", details: fields(sheet.deliveryDetails) });
+const formFor = (sheet, workers) => ({ workerId: sheet.worker?.id || (workers.length === 1 ? workers[0]._id : ""), mode: !sheet.sentAt && sheet.deliveryWorker ? "prepare_only" : sheet.preparationMode || "prepare_only", pickupPlan: sheet.pickupPlan || "courier", details: fields(sheet.deliveryDetails) });
 
 export default function SendToWorkerModal({ orderId, onClose, onLegacy }) {
   const query = useGetPackingOrderQuery(orderId, { refetchOnMountOrArgChange: true });
@@ -47,6 +47,7 @@ function SendPackingForm({ sheet, workers, workersFailed, retryWorkers, onClose,
   const locationBases = [baseline.details, ...(saveDefault && form.mode === "prepare_deliver" ? [customerLocation] : [])];
   const mapReviewPending = form.mode === "prepare_deliver" && needsMapReview(locationBases, form.details) && !confirmedMapLocation;
   const destinationMissing = form.mode === "prepare_deliver" && !form.details.address.trim() && !form.details.googleMapsUrl.trim();
+  const choosingPickupPlan = !sheet.sentAt && !sheet.deliveryWorker && form.mode === "prepare_only";
   const eligible = sheet.status === "Shipping" && fullyReserved && !sheet.problems.length && !sheet.sendLockReason;
   const removalLockReason = sheet.unassignLockReason ?? 'Reload assignment details before removing it.';
   function exit(action) { if (saving || sending.current) return; if (dirty) setDiscard({ action }); else action(); }
@@ -62,6 +63,7 @@ function SendPackingForm({ sheet, workers, workersFailed, retryWorkers, onClose,
     sending.current = true; setError(""); setNotice("");
     try {
       const result = await save({ orderId: sheet.orderId, action: "send", workerId: form.workerId, preparationMode: form.mode, deliveryDetails: form.mode === "prepare_deliver" ? form.details : baseline.details, expectedRevision: sheet.version, expectedDeliveryRevision: deliveryRevision, confirmedMapLocation,
+        ...(choosingPickupPlan ? { pickupPlan: form.pickupPlan } : {}),
         ...(saveDefault && form.mode === "prepare_deliver" ? { saveCustomerLocation: true, expectedCustomerLocation: customerLocation } : {}),
       }).unwrap();
       setNotice(saveDefault && form.mode === "prepare_deliver" ? "Order details and client default location saved." : sheet.sentAt ? "Assignment updated." : result.message);
@@ -124,6 +126,9 @@ function SendPackingForm({ sheet, workers, workersFailed, retryWorkers, onClose,
         {workersFailed ? <div role="alert" className="text-sm text-rose-800">Could not load worker accounts. <button type="button" className="min-h-11 font-semibold underline" onClick={retryWorkers}>Retry</button></div> : !workers.length && <p className="text-sm text-amber-900">Enable Worker access on an account in <Link to="/admin/users" onClick={leaveFor('/admin/users')} className="font-semibold underline">Users</Link> before assigning this order.</p>}
         {!sheet.sentAt && !sheet.deliveryWorker && <fieldset disabled={saving}><legend className="mb-2 text-sm font-semibold">Task</legend><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{[["prepare_only", "Pack only"], ["prepare_deliver", "Pack & deliver"]].map(([value, label]) => <label key={value} className={'flex min-h-12 items-center gap-2 rounded-xl border p-3 text-sm ' + (form.mode === value ? 'border-indigo-300 bg-indigo-50 text-indigo-950' : 'border-slate-200')}><input type="radio" name="packing-task" value={value} checked={form.mode === value} onChange={() => setForm({ ...form, mode: value })} />{label}</label>)}</div></fieldset>}
         <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><p className="font-medium">Delivery worker: {sheet.deliveryWorker?.name || (!sheet.sentAt && form.mode === 'prepare_deliver' ? workers.find(worker => worker._id === form.workerId)?.name || 'Select a packing worker' : 'Not assigned')}</p><p className="mt-1 text-xs text-slate-500">{sheet.deliveryWorker ? 'Delivery stays with this worker. Manage delivery separately in the Delivery section.' : !sheet.sentAt && form.mode === 'prepare_deliver' ? 'The selected worker will pack and deliver this order.' : 'This assigns packing only. Delivery can be arranged separately.'}</p></div>
+        {choosingPickupPlan && <label className="block text-sm font-semibold">Delivery plan<select value={form.pickupPlan} onChange={event => setForm({ ...form, pickupPlan: event.target.value })} disabled={saving} className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-normal">
+          <option value="courier">Courier pickup</option><option value="company">Company delivery</option><option value="collection">Customer collection</option>
+        </select></label>}
         {form.mode === "prepare_deliver" && <div className="space-y-3 border-t border-slate-100 pt-4"><h3 className="text-sm font-semibold">Delivery details</h3>{!sheet.deliverySavedToOrder && <p className="text-xs text-slate-500">Suggested from the customer profile. Review before sending.</p>}<div className="grid gap-3 sm:grid-cols-2">{[["contactName", "Recipient name"], ["phoneNumber", "Phone number"], ["secondaryPhoneNumber", "Backup phone (optional)"]].map(([field, label]) => <label key={field} className="block text-sm text-slate-600">{label}<input type={field === "contactName" ? "text" : "tel"} autoComplete="off" value={form.details[field]} maxLength={field === "contactName" ? 200 : 50} disabled={saving} onChange={event => change(field, event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base" /></label>)}</div><LocationFields value={form.details} onChange={change} disabled={saving} baseLocations={locationBases}
           confirmedMapLocation={confirmedMapLocation} onConfirmMap={setConfirmedMapLocation}
           customerLocation={customerLocation} onUseDefault={() => setForm({ ...form, details: { ...form.details, ...customerLocation } })}

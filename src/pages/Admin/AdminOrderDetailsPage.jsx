@@ -614,7 +614,7 @@ export default function AdminOrderDetailsPage() {
   const handleCancel = async () => {
     if (!order || isUpdatingStatus || isCancelling) return;
     const confirmed = window.confirm(
-      `${order.packingSentAt ? "Confirm the worker has stopped picking and any collected goods are physically in their original slots. " : ""}Cancel this order? This will delete the invoice and payments (if any), unreserve all items, and mark the order as Cancelled.`
+      `${order.courierPickup?.booking && ["booked", "review_booking"].includes(order.courierPickup.state) ? "Contact " + order.courierPickup.booking.courierName + " to cancel the courier pickup. " : ""}${order.packingSentAt ? "Confirm the worker has stopped picking and any collected goods are physically in their original slots. " : ""}Cancel this order? This will delete the invoice and payments (if any), unreserve all items, and mark the order as Cancelled.`
     );
     if (!confirmed) return;
     setOverviewError("");
@@ -1164,6 +1164,9 @@ export default function AdminOrderDetailsPage() {
           {tabsNode}
           {renderActiveTab()}
           <AdminPackingPanel order={order} />
+          {order.courierPickup?.state && <Link to={'/admin/orders?pickup=' + orderId} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-blue-800 underline">
+            <FiTruck aria-hidden="true" />{({ needs_pickup: 'Arrange courier pickup', review_plan: 'Review pickup plan', booked: 'View courier booking', review_booking: 'Review courier booking' })[order.courierPickup.state]}
+          </Link>}
           {["Shipping", "Delivered"].includes(order.status) && <DeliveryAssignmentPanel orderId={orderId} assignmentOnly />}
         </div>
 
