@@ -5,7 +5,6 @@ import { toast } from "react-toastify";
 
 import Loader from "../../components/common/Loader";
 import ErrorMessage from "../../components/common/ErrorMessage";
-import OrderDeliveryMethod from "../../components/admin/OrderDeliveryMethod";
 import AdminPackingPanel from "../../components/admin/AdminPackingPanel";
 import DeliveryAssignmentPanel from "../../components/packing/DeliveryAssignmentPanel";
 import EditOrderItemsModal from "../../components/admin/EditOrderItemsModal";
@@ -18,6 +17,7 @@ import StepCard from "./request-details/StepCard";
 import OrderSummaryPanel from "./order-details/SummaryPanel";
 import { StatusBadge, StockBadge } from "./order-details/Badges";
 import { getOrderTotals } from "../../utils/orderTotals";
+import { orderListParams } from "../../utils/adminOrderListState";
 import {
   canCreateOrderInvoice,
   getCreateInvoiceReason,
@@ -136,7 +136,6 @@ export default function AdminOrderDetailsPage() {
   const [deliverAction, setDeliverAction] = useState('departed');
   const editorParams = new URLSearchParams(location.search);
   const requestedItemsEditor = editorParams.get("editItems") === "1";
-  const focusDeliveryMethod = editorParams.get("deliveryMethod") === "1";
   const focusProduct = editorParams.get("focusProduct") || "";
   function closeItemsEditor() {
     setItemsEditorOpen(false);
@@ -188,6 +187,13 @@ export default function AdminOrderDetailsPage() {
   const extra = savedOrderTotals.extraFee;
 
   const orderId = order?._id || order?.id || "";
+  const courierAction = ({
+    needs_pickup: 'Arrange pickup',
+    booked: 'View courier booking',
+    review_booking: 'Review courier booking',
+  })[order?.courierPickup?.state];
+  const courierParams = orderListParams(location.search);
+  courierParams.set('pickup', orderId);
   const orderStatus = order?.status || "Processing";
   const goodsHeld = orderStatus === 'Shipping' && Boolean(order?.deliveryMovement?.departedAt && !order?.deliveryMovement?.slotsReturnedAt);
   const goodsReturned = goodsHeld && Boolean(order.deliveryMovement.returnedAt);
@@ -1168,8 +1174,8 @@ export default function AdminOrderDetailsPage() {
           <AdminPackingPanel order={order} />
           {(["Shipping", "Delivered"].includes(order.status) || order.courierPickup?.state === "review_booking") && (
             <DeliveryAssignmentPanel orderId={orderId} assignmentOnly>
-              <OrderDeliveryMethod key={orderId} order={order} focusMethod={focusDeliveryMethod}
-                listSearch={location.search} reloadOrder={refetchOrder} />
+              {courierAction && <Link to={'/admin/orders?' + courierParams}
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-800 underline">{courierAction}</Link>}
             </DeliveryAssignmentPanel>
           )}
         </div>

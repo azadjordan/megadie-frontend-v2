@@ -18,6 +18,7 @@ export const ADMIN_ORDER_ACTION_IDS = Object.freeze({
   RETURN_TO_STORE: "return-to-store",
   DELIVERY_HISTORY: "delivery-history",
   DELIVERY_ASSIGNMENT: 'delivery-assignment',
+  DELIVERY_METHOD: 'delivery-method',
   CREATE_INVOICE: "create-invoice",
   ADD_PAYMENT: "add-payment",
   FINALIZE_STOCK: "finalize-stock",
@@ -30,7 +31,7 @@ export const ADMIN_ORDER_ACTION_IDS = Object.freeze({
 export const ADMIN_ORDER_ACTION_LABELS = Object.freeze({
   'mark-shipping': 'Start preparation', 'reserve-stock': 'Reserve stock',
   'mark-out-for-delivery': 'Mark out for delivery', 'return-to-store': 'Returned to store', 'delivery-history': 'Delivery history',
-  'delivery-assignment': 'Delivery worker',
+  'delivery-assignment': 'Delivery worker', 'delivery-method': 'Change delivery method',
   'mark-delivered': 'Mark delivered', 'create-invoice': 'Create invoice',
   'add-payment': 'Record payment', 'finalize-stock': 'Finalize stock', 'open-order': 'Open order',
   'send-worker': 'Assign packing', 'view-packing': 'View packing', 'review-help': 'Review issue',
@@ -43,6 +44,14 @@ export const ORDER_DELIVERY_EVENTS = Object.freeze({
   'mark-out-for-delivery': 'departed', 'mark-delivered': 'delivered',
   'return-to-store': 'returned', 'delivery-history': 'history',
 });
+
+export function canChangeDeliveryMethod(order) {
+  const hasDriver = Boolean(order.deliveryWorker || (
+    order.deliveryWorker === undefined && order.preparationMode === 'prepare_deliver' && order.packingSentAt && order.packingWorker
+  ));
+  return order.status === 'Shipping' && !hasDriver && !isOrderStockFinalized(order) &&
+    (!order.deliveryMovement?.departedAt || Boolean(order.deliveryMovement.slotsReturnedAt));
+}
 
 export function getOrderDeliveryActions(order) {
   const f = getAdminOrderFulfillmentState(order);
@@ -262,6 +271,7 @@ export function getAdminOrderActionState(order, now = Date.now()) {
   if (paymentAction) secondary.push(paymentAction);
   if (active && !inDelivery && fulfillment.isShipping) secondary.push(buildAction('assignment', { label: published ? 'Packing worker' : 'Assign packing' }));
   if (published || stock.checksPending > 0) secondary.push(buildAction('view-packing', { label: active ? 'View packing' : 'Packing history' }));
+  if (order.courierPickupState !== 'review_plan' && canChangeDeliveryMethod(order)) secondary.push(buildAction('delivery-method'));
   secondary.push(buildAction('delivery-details'), buildAction('copy-summary'));
   if (active && !inDelivery && !published) secondary.push(buildAction('legacy-packing'));
   if (!billing.hasInvoice && canCreateOrderInvoice(order, false)) secondary.push(buildAction('create-invoice'));

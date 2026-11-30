@@ -53,12 +53,13 @@ function PackedSince({ value, observedAt }) {
   return <time dateTime={value} title={pickupTime.format(packed)} className="block text-xs text-slate-600">Packed {age}</time>;
 }
 
-function Delivery({ order, part, onAction, isBusy, observedAt, query }) {
+function Delivery({ order, part, onAction, isBusy, observedAt }) {
   const state = order.courierPickupState;
   const actionLabel = state === 'needs_pickup' && order.pickupMissingDetails ? 'Add delivery details' : pickupActions[state];
   return <Part label="Delivery" part={part}>
     {state === 'needs_pickup' && order.packedAt && <PackedSince value={order.packedAt} observedAt={observedAt} />}
-    {state === 'review_plan' && <Link to={orderDestination(order._id, query, { deliveryMethod: true })} className={textAction}>Choose delivery method</Link>}
+    {state === 'review_plan' && <button type="button" onClick={() => onAction(order, { id: 'delivery-method' })}
+      disabled={isBusy(order, 'delivery-method')} className={textAction}>Choose delivery method</button>}
     {actionLabel && <button type="button" onClick={() => onAction(order, { id: 'delivery-details' })}
       disabled={isBusy(order, 'delivery-details')} className={textAction}>{actionLabel}</button>}
   </Part>;
@@ -133,7 +134,7 @@ export default function AdminOrderList({ orders, query, desktop, onAction, isBus
   if (!desktop) return <div className="grid gap-3">{rows.map(({ order, state }) => <article key={order._id} aria-label={'Order ' + (order.orderNumber || order._id)} className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
     <Identity order={order} query={query} />
     <div className="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-5">
-      <Part label="Preparation" part={state.preparation} /><Delivery order={order} part={state.delivery} onAction={onAction} isBusy={isBusy} observedAt={observedAt} query={query} />
+      <Part label="Preparation" part={state.preparation} /><Delivery order={order} part={state.delivery} onAction={onAction} isBusy={isBusy} observedAt={observedAt} />
       <Billing order={order} state={state} onAction={onAction} isBusy={isBusy} labeled /><Stock order={order} state={state} query={query} labeled />
     </div>
     <div className="border-t border-slate-100 pt-3"><Actions order={order} state={state} query={query} onAction={onAction} isBusy={isBusy} /></div>
@@ -143,7 +144,7 @@ export default function AdminOrderList({ orders, query, desktop, onAction, isBus
     <thead><tr className="bg-slate-50 text-xs text-slate-600">{['Order / client', 'Preparation & delivery', 'Billing', 'Stock', 'Next action'].map((label, index) => <th key={label} scope="col" className={'border-b border-slate-200 px-3 py-3 font-semibold ' + (index === 4 ? 'text-right' : '')}>{label}</th>)}</tr></thead>
     <tbody>{rows.map(({ order, state }) => <tr key={order._id} className="odd:bg-white even:bg-slate-50 hover:bg-slate-100/80 focus-within:bg-slate-100/80 transition-colors">
       <td className="border-b border-slate-100 px-3 py-4 align-top"><Identity order={order} query={query} /></td>
-      <td className="space-y-4 border-b border-slate-100 px-3 py-4 align-top"><Part label="Preparation" part={state.preparation} /><Delivery order={order} part={state.delivery} onAction={onAction} isBusy={isBusy} observedAt={observedAt} query={query} /></td>
+      <td className="space-y-4 border-b border-slate-100 px-3 py-4 align-top"><Part label="Preparation" part={state.preparation} /><Delivery order={order} part={state.delivery} onAction={onAction} isBusy={isBusy} observedAt={observedAt} /></td>
       <td className="border-b border-slate-100 px-3 py-4 align-top"><Billing order={order} state={state} onAction={onAction} isBusy={isBusy} /></td>
       <td className="border-b border-slate-100 px-3 py-4 align-top"><Stock order={order} state={state} query={query} /></td>
       <td className="border-b border-slate-100 px-3 py-4 align-top"><Actions order={order} state={state} query={query} onAction={onAction} isBusy={isBusy} /></td>

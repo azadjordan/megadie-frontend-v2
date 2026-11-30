@@ -10,6 +10,7 @@ import ErrorMessage from "../../components/common/ErrorMessage";
 import AdminPagination from "../../components/admin/AdminPagination";
 import AddPaymentModal from "../../components/admin/AddPaymentModal";
 import CreateInvoiceModal from "../../components/admin/CreateInvoiceModal";
+import DeliveryMethodDialog from "../../components/admin/DeliveryMethodDialog";
 import CourierPickupPanel from "../../components/admin/CourierPickupPanel";
 import CourierDetailsModal from "../../components/admin/CourierDetailsModal";
 import SendToWorkerModal from "../../components/admin/SendToWorkerModal";
@@ -195,6 +196,7 @@ export default function AdminOrdersPage() {
   const [deleteNeedsRefresh, setDeleteNeedsRefresh] = useState(false);
   const deletingOrder = useRef(false);
   const [courierTarget, setCourierTarget] = useState(null);
+  const [deliveryMethodTarget, setDeliveryMethodTarget] = useState(null);
   const [pickupError, setPickupError] = useState('');
   const [updateCourierPickup] = useUpdateCourierPickupMutation();
   const pickupLink = searchParams.get('pickup');
@@ -880,6 +882,9 @@ export default function AdminOrdersPage() {
       case 'assignment': openPrepareOrder(order); break;
       case 'legacy-packing': openLegacyPrepareOrder(order); break;
       case 'delivery-details': openCourierModal(order); break;
+      case ADMIN_ORDER_ACTION_IDS.DELIVERY_METHOD:
+        setDeliveryMethodTarget({ id: order._id, choosing: order.courierPickupState === 'review_plan' });
+        break;
       case 'copy-summary': onCopy(order); break;
       case 'delete-order': onDelete(order); break;
       case 'pdf': onInvoicePdf(order); break;
@@ -988,6 +993,13 @@ export default function AdminOrdersPage() {
       />
 
       {packingTarget && <SendToWorkerModal orderId={packingTarget._id} onClose={() => setPackingTarget(null)} onLegacy={() => { const target = packingTarget; setPackingTarget(null); openLegacyPrepareOrder(target); }} />}
+
+      {deliveryMethodTarget && <DeliveryMethodDialog key={deliveryMethodTarget.id} orderId={deliveryMethodTarget.id}
+        choosing={deliveryMethodTarget.choosing} onClose={() => setDeliveryMethodTarget(null)}
+        onSaved={(order, pickup) => {
+          setDeliveryMethodTarget(null);
+          if (pickup.state === 'needs_pickup') showDeliveryDialog({ ...order, courierPickup: pickup });
+        }} />}
 
       <CourierDetailsModal
         open={Boolean(courierTarget)}

@@ -23,6 +23,7 @@ const icons = {
   'review-help': FiAlertCircle,
   assignment: FiUserCheck,
   'delivery-details': FiMapPin,
+  'delivery-method': FiTruck,
   'copy-summary': FiCopy,
   'legacy-packing': FiMessageSquare,
   'review-reports': FiClipboard,
