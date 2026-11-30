@@ -1,6 +1,6 @@
 import { needsMapReview } from "../../utils/customerLocation";
 // src/pages/Admin/AdminOrdersPage.jsx
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FiRefreshCw, FiSearch } from 'react-icons/fi';
 import { toast } from "react-toastify";
@@ -10,18 +10,13 @@ import ErrorMessage from "../../components/common/ErrorMessage";
 import AdminPagination from "../../components/admin/AdminPagination";
 import AddPaymentModal from "../../components/admin/AddPaymentModal";
 import CreateInvoiceModal from "../../components/admin/CreateInvoiceModal";
-import DeliveryMethodDialog from "../../components/admin/DeliveryMethodDialog";
-import CourierPickupPanel from "../../components/admin/CourierPickupPanel";
+import AdminDeliveryDialog from "../../components/admin/AdminDeliveryDialog";
 import CourierDetailsModal from "../../components/admin/CourierDetailsModal";
 import SendToWorkerModal from "../../components/admin/SendToWorkerModal";
-import DeliveryAssignmentDialog from '../../components/packing/DeliveryAssignmentDialog';
 import AdminOrderList from "../../components/admin/AdminOrderList";
 import DeleteOrderPreviewModal from "../../components/admin/DeleteOrderPreviewModal";
-import DeliveryMovementModal from "../../components/admin/DeliveryMovementModal";
-import { courierPickupConfig } from "../../config/courierConfig";
 import { copyTextToClipboard } from "../../utils/clipboard";
 import {
-  buildCourierShareText,
   getCourierDeliveryProfile,
   getCourierMissingFields,
   hasCourierProfileChanges,
@@ -29,17 +24,15 @@ import {
 import { buildAdminOrderShareText } from "../../utils/orderShare";
 import { buildWorkerOrderShareText, getWorkerProblems } from "../../utils/orderWorkerShare";
 import {
-  ADMIN_ORDER_ACTION_IDS, ORDER_DELIVERY_EVENTS,
+  ADMIN_ORDER_ACTION_IDS,
 } from "../../utils/adminOrderActions";
 import { buildPaymentDefaults } from "../../utils/paymentFormDefaults";
 import {
   useDeleteOrderByAdminMutation,
   useGetOrdersAdminQuery,
   useGetOrdersWorkSummaryQuery,
-  useLazyGetOrderByIdQuery,
   useLazyGetOrderFulfillmentSheetQuery,
   useUpdateOrderDeliveryMutation,
-  useUpdateCourierPickupMutation,
   useLazyGetOrderDeletePreviewQuery,
   useUpdateOrderByAdminMutation,
 } from "../../features/orders/ordersApiSlice";
@@ -106,8 +99,8 @@ const ORDER_WORK_QUEUE_ITEMS = [
   { key: 'needsAdmin', label: 'Worker help', title: 'Active worker requests for admin help.' },
   { key: 'preparation', label: 'Preparation', title: 'Orders awaiting preparation, reservations or packing.' },
   { key: 'toInvoice', label: 'To invoice', title: 'Orders whose recommended next step is creating an invoice.' },
-  { key: 'courierPickup', label: 'Courier pickup', title: 'Packed orders that need pickup arranged or a booking reviewed.' },
-  { key: 'toDeliver', label: 'To deliver', title: 'Orders whose recommended next step is recording delivery.' },
+  { key: 'courierPickup', label: 'Courier pickup', title: 'Orders that need a delivery method, a courier booking, or a booking review.' },
+  { key: 'toDeliver', label: 'To deliver', title: 'Orders ready for handoff or awaiting customer receipt.' },
   { key: 'toFinalize', label: 'Finalize stock', title: 'Delivered orders ready for stock finalization.' },
   { key: 'needsStockCheck', label: 'Stock checks', title: 'Orders with unchecked stock reports, including closed orders.' },
 ];
@@ -118,16 +111,6 @@ const DEFAULT_ORDER_LIMIT = 10;
 
 function getOrderWorkLabel(work) {
   return LEGACY_WORK_LABELS[work] || ORDER_WORK_QUEUE_ITEMS.find((item) => item.key === work)?.label || "";
-}
-
-function getDefaultCourierInstructionNotes() {
-  if (Array.isArray(courierPickupConfig.courierNotes)) {
-    return courierPickupConfig.courierNotes.map((note) => String(note || ""));
-  }
-  if (courierPickupConfig.courierNote) {
-    return [String(courierPickupConfig.courierNote || "")];
-  }
-  return [];
 }
 
 function parsePositiveInt(raw, fallback = 1) {
@@ -196,19 +179,15 @@ export default function AdminOrdersPage() {
   const [deleteNeedsRefresh, setDeleteNeedsRefresh] = useState(false);
   const deletingOrder = useRef(false);
   const [courierTarget, setCourierTarget] = useState(null);
-  const [deliveryMethodTarget, setDeliveryMethodTarget] = useState(null);
-  const [pickupError, setPickupError] = useState('');
-  const [updateCourierPickup] = useUpdateCourierPickupMutation();
+  const [deliveryOrderId, setDeliveryOrderId] = useState(null);
   const pickupLink = searchParams.get('pickup');
-  const openedPickupLink = useRef(null);
-  const [deliveryMode, setDeliveryMode] = useState("courier");
+  const openDeliveryId = deliveryOrderId || (/^[0-9a-f]{24}$/i.test(pickupLink || '') ? pickupLink : null);
   const [workerSheet, setWorkerSheet] = useState(null);
   const [assignedTo, setAssignedTo] = useState("");
   const [assignedToBase, setAssignedToBase] = useState("");
   const [preparationMode, setPreparationMode] = useState("");
   const [saveCustomerLocation, setSaveCustomerLocation] = useState(false);
   const [confirmedMapLocation, setConfirmedMapLocation] = useState(false);
-  const [courierLoadingId, setCourierLoadingId] = useState(null);
   const [deliveryWorking, setDeliveryWorking] = useState(false);
   const deliveryLock = useRef(false);
   const [courierBaseForm, setCourierBaseForm] = useState(() =>
@@ -217,13 +196,7 @@ export default function AdminOrdersPage() {
   const [courierForm, setCourierForm] = useState(() =>
     getCourierDeliveryProfile()
   );
-  const [courierInstructionNotes, setCourierInstructionNotes] = useState(() =>
-    getDefaultCourierInstructionNotes()
-  );
   const [busyOrderId, setBusyOrderId] = useState("");
-  const [deliverTarget, setDeliverTarget] = useState(null);
-  const [deliveryAssignmentTarget, setDeliveryAssignmentTarget] = useState(null);
-  const [deliverAction, setDeliverAction] = useState('departed');
   const [createTarget, setCreateTarget] = useState(null);
   const [createForm, setCreateForm] = useState({
     dueDate: getDefaultDueDate(),
@@ -266,7 +239,6 @@ export default function AdminOrdersPage() {
   const [deleteOrderByAdmin, { isLoading: isDeleting }] =
     useDeleteOrderByAdminMutation();
   const [getOrderDeletePreview] = useLazyGetOrderDeletePreviewQuery();
-  const [getDeliveryOrder] = useLazyGetOrderByIdQuery();
   const [getWorkerSheet] = useLazyGetOrderFulfillmentSheetQuery();
   const [updateOrderStatus, { isLoading: isUpdatingStatus }] =
     useUpdateOrderByAdminMutation();
@@ -287,7 +259,7 @@ export default function AdminOrdersPage() {
       reset: resetCourierSaveError,
     },
   ] = useUpdateOrderDeliveryMutation();
-  const isSavingCourier = isSavingDelivery || Boolean(courierLoadingId) || deliveryWorking;
+  const isSavingCourier = isSavingDelivery || deliveryWorking;
 
   const trimmedSearch = search.trim();
   const debouncedSearch = useDebouncedValue(trimmedSearch, 1000);
@@ -324,21 +296,14 @@ export default function AdminOrdersPage() {
   const activeWorkLabel = getOrderWorkLabel(work);
   useEffect(() => {
     if (!ordersRes || isDebouncing || !pagination?.totalPages || page <= pagination.totalPages) return;
-    setSearchParams(buildOrderListSearchParams({ page: pagination.totalPages, limit, search, work, status, paymentStatus }), { replace: true });
-  }, [ordersRes, pagination, page, limit, search, work, status, paymentStatus, setSearchParams, isDebouncing]);
-  const courierMissingFields = useMemo(
-    () => {
-      const missing = getCourierMissingFields(courierForm);
-      if (deliveryMode !== "worker") return missing;
-      return preparationMode === "prepare_deliver" ? missing.filter(({ key }) => key === "addressOrLocation") : [];
-    },
-    [courierForm, deliveryMode, preparationMode]
-  );
-  const courierHasChanges = useMemo(
-    () => hasCourierProfileChanges(courierBaseForm, courierForm) || (saveCustomerLocation && (deliveryMode !== "worker" || preparationMode === "prepare_deliver"))
-      || (deliveryMode === "worker" && (assignedTo.trim() !== assignedToBase || preparationMode !== (workerSheet?.preparationMode || "") || (preparationMode === "prepare_deliver" && saveCustomerLocation))),
-    [courierBaseForm, courierForm, deliveryMode, assignedTo, assignedToBase, preparationMode, workerSheet, saveCustomerLocation]
-  );
+    const params = buildOrderListSearchParams({ page: pagination.totalPages, limit, search, work, status, paymentStatus });
+    if (pickupLink) params.set('pickup', pickupLink);
+    setSearchParams(params, { replace: true });
+  }, [ordersRes, pagination, page, limit, search, work, status, paymentStatus, setSearchParams, isDebouncing, pickupLink]);
+  const courierMissingFields = preparationMode === "prepare_deliver"
+    ? getCourierMissingFields(courierForm).filter(({ key }) => key === "addressOrLocation") : [];
+  const courierHasChanges = hasCourierProfileChanges(courierBaseForm, courierForm) || assignedTo.trim() !== assignedToBase ||
+    preparationMode !== (workerSheet?.preparationMode || "") || (preparationMode === "prepare_deliver" && saveCustomerLocation);
   const customerLocation = workerSheet?.customerLocation ?? courierTarget?.customerLocation;
   const locationBases = [courierBaseForm, ...(saveCustomerLocation ? [customerLocation] : [])];
   const deliveryRequiresSave = Boolean(courierTarget && !courierTarget.resolvedDelivery?.savedToOrder);
@@ -349,37 +314,21 @@ export default function AdminOrdersPage() {
       delivery: { ...workerSheet.delivery, details: getCourierDeliveryProfile(courierForm) } };
     return { ...sheet, problems: getWorkerProblems(sheet) };
   }, [workerSheet, preparationMode, assignedTo, courierForm]);
-  const courierPreviewText = useMemo(() => {
-    if (!courierTarget) return "";
-    if (deliveryMode === "worker" && workerSheet) {
-      return buildWorkerOrderShareText(effectiveWorkerSheet);
-    }
-    return buildCourierShareText(courierTarget, {
-      deliveryProfile: courierForm,
-      pickupConfig: { ...courierPickupConfig, courierNotes: courierInstructionNotes },
-    });
-  }, [courierTarget, deliveryMode, workerSheet, courierForm, effectiveWorkerSheet, courierInstructionNotes]);
-
-  const showDeliveryDialog = useCallback((order, mode = "courier", sheet = null) => {
-    const form = getCourierDeliveryProfile(order.resolvedDelivery?.details);
-    resetCourierSaveError();
-    setPickupError('');
-    setDeliveryMode(mode);
-    setWorkerSheet(sheet);
-    setPreparationMode(sheet?.preparationMode || "");
-    setSaveCustomerLocation(false);
-    setConfirmedMapLocation(false);
-    setAssignedTo(order.assignedTo || "");
-    setAssignedToBase(order.assignedTo || "");
-    setCourierTarget(order);
-    setCourierBaseForm(form);
-    setCourierForm(form);
-    setCourierInstructionNotes(getDefaultCourierInstructionNotes());
-  }, [resetCourierSaveError]);
+  const courierPreviewText = effectiveWorkerSheet ? buildWorkerOrderShareText(effectiveWorkerSheet) : "";
 
   function showWorkerDialog(sheet) {
-    showDeliveryDialog({ _id: sheet.orderId, orderNumber: sheet.orderNumber, status: sheet.status,
-      resolvedDelivery: sheet.delivery, assignedTo: sheet.assignedTo || "", customerLocation: sheet.customerLocation }, "worker", sheet);
+    const form = getCourierDeliveryProfile(sheet.delivery?.details);
+    resetCourierSaveError();
+    setWorkerSheet(sheet);
+    setPreparationMode(sheet.preparationMode || "");
+    setSaveCustomerLocation(false);
+    setConfirmedMapLocation(false);
+    setAssignedTo(sheet.assignedTo || "");
+    setAssignedToBase(sheet.assignedTo || "");
+    setCourierTarget({ _id: sheet.orderId, orderNumber: sheet.orderNumber, status: sheet.status,
+      resolvedDelivery: sheet.delivery, assignedTo: sheet.assignedTo || "", customerLocation: sheet.customerLocation });
+    setCourierBaseForm(form);
+    setCourierForm(form);
   }
 
   async function onCopy(order) {
@@ -413,53 +362,18 @@ export default function AdminOrdersPage() {
     }
   }
 
-  const openCourierModal = useCallback(async order => {
-    if (!order?._id || deliveryLock.current) return;
-    deliveryLock.current = true;
-    setCourierLoadingId(order._id);
-    try {
-      const response = await getDeliveryOrder(order._id, false).unwrap();
-      showDeliveryDialog(response.data);
-    } catch (error) { toast.error(friendlyApiError(error, "Could not load order delivery details.")); }
-    finally { setCourierLoadingId(null); deliveryLock.current = false; }
-  }, [getDeliveryOrder, showDeliveryDialog]);
-
-  useEffect(() => {
-    if (!pickupLink) { openedPickupLink.current = null; return; }
-    if (!/^[0-9a-f]{24}$/i.test(pickupLink) || openedPickupLink.current === pickupLink) return;
-    openedPickupLink.current = pickupLink;
-    void openCourierModal({ _id: pickupLink });
-  }, [openCourierModal, pickupLink]);
-
-  async function savePickup(action) {
-    if (!courierTarget?.courierPickup || deliveryLock.current) return;
-    deliveryLock.current = true;
-    setDeliveryWorking(true);
-    setPickupError('');
-    try {
-      const { data } = await updateCourierPickup({
-        id: courierTarget._id, expectedRevision: courierTarget.courierPickup.version, ...action,
-      }).unwrap();
-      setCourierTarget({ ...courierTarget, courierPickup: data });
-      const messages = { book: 'Courier pickup booked.', clear: 'Booking cleared.', keep: 'Courier booking reconfirmed.' };
-      toast.success(messages[action.action]);
-    } catch (error) {
-      setPickupError(friendlyApiError(error, 'Could not save the pickup.'));
-    } finally {
-      deliveryLock.current = false;
-      setDeliveryWorking(false);
+  function closeDelivery() {
+    setDeliveryOrderId(null);
+    if (pickupLink) {
+      const params = new URLSearchParams(searchParams);
+      params.delete('pickup');
+      setSearchParams(params, { replace: true });
     }
   }
 
   function closeCourierModal() {
     if (isSavingCourier) return;
     resetCourierSaveError();
-    setPickupError('');
-    if (pickupLink) {
-      const params = new URLSearchParams(searchParams);
-      params.delete('pickup');
-      setSearchParams(params, { replace: true });
-    }
     setCourierTarget(null);
     setWorkerSheet(null);
     setPreparationMode("");
@@ -468,7 +382,6 @@ export default function AdminOrdersPage() {
     setAssignedToBase("");
     setCourierBaseForm(getCourierDeliveryProfile());
     setCourierForm(getCourierDeliveryProfile());
-    setCourierInstructionNotes(getDefaultCourierInstructionNotes());
   }
 
   function updateCourierField(field, value) {
@@ -478,29 +391,19 @@ export default function AdminOrdersPage() {
     }));
   }
 
-  function updateCourierInstructionNote(index, value) {
-    setCourierInstructionNotes((prev) =>
-      prev.map((note, noteIndex) => (noteIndex === index ? value : note))
-    );
-  }
-
-  function resetCourierInstructionNotes() {
-    setCourierInstructionNotes(getDefaultCourierInstructionNotes());
-  }
-
   async function submitCourierDetails(copyAfter = true, draftCopy = false) {
-    const saveDefaultRequested = saveCustomerLocation && (deliveryMode !== "worker" || preparationMode === "prepare_deliver");
+    const saveDefaultRequested = saveCustomerLocation && preparationMode === "prepare_deliver";
     if (!courierTarget || deliveryLock.current) return;
-    if (deliveryMode === "worker" && !["prepare_only", "prepare_deliver"].includes(preparationMode)) {
+    if (!["prepare_only", "prepare_deliver"].includes(preparationMode)) {
       toast.warning("Choose Prepare Only or Prepare & Deliver."); return;
     }
-    if (deliveryMode === "worker" && !assignedTo.trim()) {
+    if (!assignedTo.trim()) {
       toast.warning("Assigned To is required."); return;
     }
     if (copyAfter && !draftCopy && courierMissingFields.length) {
       toast.warning("Add the required delivery fields first."); return;
     }
-    if ((deliveryMode !== "worker" || preparationMode === "prepare_deliver") && needsMapReview(locationBases, courierForm) && !confirmedMapLocation) { toast.warning("Review the map pin before saving."); return; }
+    if (preparationMode === "prepare_deliver" && needsMapReview(locationBases, courierForm) && !confirmedMapLocation) { toast.warning("Review the map pin before saving."); return; }
     deliveryLock.current = true;
     setDeliveryWorking(true);
     try {
@@ -509,16 +412,13 @@ export default function AdminOrdersPage() {
       if (courierHasChanges || deliveryRequiresSave) {
         if (deliveryReadOnly) throw new Error("Closed orders are read-only.");
         const response = await updateOrderDelivery({ id: courierTarget._id,
-          deliveryDetails: getCourierDeliveryProfile(deliveryMode === "worker" && preparationMode === "prepare_only" ? courierBaseForm : courierForm),
+          deliveryDetails: getCourierDeliveryProfile(preparationMode === "prepare_only" ? courierBaseForm : courierForm),
           expectedRevision: courierTarget.resolvedDelivery.revision,
           confirmedMapLocation,
           ...(saveDefaultRequested ? { saveCustomerLocation: true, expectedCustomerLocation: customerLocation } : {}),
-          ...(deliveryMode === "worker" ? { assignedTo: assignedTo.trim(), preparationMode } : {}),
+          assignedTo: assignedTo.trim(), preparationMode,
         }).unwrap();
         finalOrder = { ...courierTarget, resolvedDelivery: response.data.resolvedDelivery, assignedTo: response.data.assignedTo || "", customerLocation: response.data.customerLocation ?? courierTarget.customerLocation };
-        if (finalOrder.courierPickup) {
-          finalOrder.courierPickup = { ...finalOrder.courierPickup, version: response.data.pickupVersion ?? finalOrder.courierPickup.version };
-        }
         const savedForm = getCourierDeliveryProfile(finalOrder.resolvedDelivery.details);
         setCourierTarget(finalOrder);
         setSaveCustomerLocation(false);
@@ -526,32 +426,28 @@ export default function AdminOrdersPage() {
         setAssignedToBase(finalOrder.assignedTo);
         setCourierBaseForm(savedForm);
         setCourierForm(savedForm);
-        if (deliveryMode === "worker") {
-          try { sheet = (await getWorkerSheet(courierTarget._id, false).unwrap()).data; }
-          catch (error) {
-            const warning = "Could not refresh the sheet. Reload details before copying final instructions.";
-            setWorkerSheet({ ...sheet, preparationProblems: [...(sheet.preparationProblems || []), warning], problems: [...sheet.problems, warning] });
-            throw error;
-          }
-          showWorkerDialog(sheet);
+        try { sheet = (await getWorkerSheet(courierTarget._id, false).unwrap()).data; }
+        catch (error) {
+          const warning = "Could not refresh the sheet. Reload details before copying final instructions.";
+          setWorkerSheet({ ...sheet, preparationProblems: [...(sheet.preparationProblems || []), warning], problems: [...sheet.problems, warning] });
+          throw error;
         }
+        showWorkerDialog(sheet);
       }
       if (!copyAfter) {
         toast.success(saveDefaultRequested
           ? "Order details and customer default location saved."
-          : deliveryMode === "worker" ? "Preparation details saved for this order." : "Delivery details saved for this order.");
+          : "Preparation details saved for this order.");
         return;
       }
-      if (deliveryMode === "worker" && sheet.problems.length && !draftCopy) {
+      if (sheet.problems.length && !draftCopy) {
         toast.warning("Details saved. Resolve the remaining issues or copy the preparation draft."); return;
       }
       const copySheet = draftCopy && !sheet.problems.length
         ? { ...sheet, preparationProblems: [...(sheet.preparationProblems || []), "Preparation draft — confirm before acting."], problems: ["Preparation draft — confirm before acting."] } : sheet;
-      const text = deliveryMode === "worker" ? buildWorkerOrderShareText(copySheet)
-        : buildCourierShareText(finalOrder, { pickupConfig: { ...courierPickupConfig, courierNotes: courierInstructionNotes } });
-      await copyTextToClipboard(text);
-      toast.success(draftCopy ? "Preparation draft copied — resolve warnings before acting." : deliveryMode === "worker" ? "Preparation message copied." : "Courier details copied.");
-      if (deliveryMode === "worker" || !["needs_pickup", "booked", "review_booking"].includes(finalOrder.courierPickup?.state)) closeCourierModal();
+      await copyTextToClipboard(buildWorkerOrderShareText(copySheet));
+      toast.success(draftCopy ? "Preparation draft copied — resolve warnings before acting." : "Preparation message copied.");
+      closeCourierModal();
     } catch (error) {
       toast.error(friendlyApiError(error, "Could not save or copy. Your details remain available to review and retry."));
     } finally { deliveryLock.current = false; setDeliveryWorking(false); }
@@ -564,7 +460,6 @@ export default function AdminOrdersPage() {
   async function reloadDeliveryDetails() {
     if (!courierTarget || deliveryLock.current) return;
     if (courierHasChanges && !window.confirm("Reload details and discard your unsaved changes?")) return;
-    if (deliveryMode !== "worker") { await openCourierModal(courierTarget); return; }
     deliveryLock.current = true;
     setDeliveryWorking(true);
     try { showWorkerDialog((await getWorkerSheet(courierTarget._id, false).unwrap()).data); }
@@ -697,9 +592,6 @@ export default function AdminOrdersPage() {
       setBusyOrderId("");
     }
   }
-
-  function openDeliverModal(order, action) { if (order?._id) { setDeliverTarget(order); setDeliverAction(ORDER_DELIVERY_EVENTS[action.id]); } }
-  function closeDeliverModal() { setDeliverTarget(null); }
 
   function openCreateModal(order) {
     if (!order?._id || isCreating) return;
@@ -881,25 +773,13 @@ export default function AdminOrdersPage() {
       case 'send-worker':
       case 'assignment': openPrepareOrder(order); break;
       case 'legacy-packing': openLegacyPrepareOrder(order); break;
-      case 'delivery-details': openCourierModal(order); break;
-      case ADMIN_ORDER_ACTION_IDS.DELIVERY_METHOD:
-        setDeliveryMethodTarget({ id: order._id, choosing: order.courierPickupState === 'review_plan' });
-        break;
+      case 'delivery': setDeliveryOrderId(order._id); break;
       case 'copy-summary': onCopy(order); break;
       case 'delete-order': onDelete(order); break;
       case 'pdf': onInvoicePdf(order); break;
       case 'add-payment': openAddPayment(order); break;
       case ADMIN_ORDER_ACTION_IDS.MARK_SHIPPING:
         onMarkShipping(order);
-        break;
-      case ADMIN_ORDER_ACTION_IDS.MARK_OUT_FOR_DELIVERY:
-      case ADMIN_ORDER_ACTION_IDS.RETURN_TO_STORE:
-      case ADMIN_ORDER_ACTION_IDS.DELIVERY_HISTORY:
-      case ADMIN_ORDER_ACTION_IDS.MARK_DELIVERED:
-        openDeliverModal(order, action);
-        break;
-      case ADMIN_ORDER_ACTION_IDS.DELIVERY_ASSIGNMENT:
-        setDeliveryAssignmentTarget(order._id);
         break;
       case ADMIN_ORDER_ACTION_IDS.FINALIZE_STOCK:
         onFinalizeStock(order);
@@ -958,8 +838,7 @@ export default function AdminOrdersPage() {
         formError={createFormError}
       />
 
-      <DeliveryMovementModal open={Boolean(deliverTarget)} order={deliverTarget} action={deliverAction} onClose={closeDeliverModal} />
-      {deliveryAssignmentTarget && <DeliveryAssignmentDialog orderId={deliveryAssignmentTarget} onClose={() => setDeliveryAssignmentTarget(null)} />}
+      {openDeliveryId && <AdminDeliveryDialog key={openDeliveryId} orderId={openDeliveryId} onClose={closeDelivery} />}
 
       <AddPaymentModal
         open={Boolean(paymentTarget)}
@@ -994,28 +873,14 @@ export default function AdminOrdersPage() {
 
       {packingTarget && <SendToWorkerModal orderId={packingTarget._id} onClose={() => setPackingTarget(null)} onLegacy={() => { const target = packingTarget; setPackingTarget(null); openLegacyPrepareOrder(target); }} />}
 
-      {deliveryMethodTarget && <DeliveryMethodDialog key={deliveryMethodTarget.id} orderId={deliveryMethodTarget.id}
-        choosing={deliveryMethodTarget.choosing} onClose={() => setDeliveryMethodTarget(null)}
-        onSaved={(order, pickup) => {
-          setDeliveryMethodTarget(null);
-          if (pickup.state === 'needs_pickup') showDeliveryDialog({ ...order, courierPickup: pickup });
-        }} />}
-
       <CourierDetailsModal
         open={Boolean(courierTarget)}
         order={courierTarget}
-        pickupPanel={deliveryMode === 'courier' && courierTarget?.courierPickup && (
-          <CourierPickupPanel key={courierTarget._id} pickup={courierTarget.courierPickup}
-            onAction={savePickup} saving={isSavingCourier} error={pickupError} />
-        )}
         form={courierForm}
         missingFields={courierMissingFields}
         hasChanges={courierHasChanges}
-        courierNotes={courierInstructionNotes}
         previewText={courierPreviewText}
         onFieldChange={updateCourierField}
-        onCourierNoteChange={updateCourierInstructionNote}
-        onCourierNotesReset={resetCourierInstructionNotes}
         onClose={closeCourierModal}
         onSubmit={() => submitCourierDetails(true)}
         onSaveOnly={() => submitCourierDetails(false)}
@@ -1023,7 +888,7 @@ export default function AdminOrdersPage() {
         onRefresh={reloadDeliveryDetails}
         requiresSave={deliveryRequiresSave}
         readOnly={deliveryReadOnly}
-        mode={deliveryMode}
+        mode="worker"
         sheet={effectiveWorkerSheet}
         preparationMode={preparationMode}
         onPreparationModeChange={setPreparationMode}

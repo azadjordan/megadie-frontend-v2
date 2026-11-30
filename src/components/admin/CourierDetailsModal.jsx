@@ -138,7 +138,8 @@ export default function CourierDetailsModal({
   onClose,
   onSubmit,
   onSaveOnly,
-  pickupPanel,
+  embedded = false,
+  showCourierTools = true,
   onCopyDraft,
   onRefresh,
   isSaving = false,
@@ -146,11 +147,11 @@ export default function CourierDetailsModal({
 }) {
   const dialog = useRef(null);
   useEffect(() => {
-    if (!open) return;
+    if (!open || embedded) return;
     const previous = document.activeElement;
     dialog.current?.querySelector("button")?.focus();
     return () => { if (previous?.isConnected) previous.focus(); };
-  }, [open]);
+  }, [open, embedded]);
   if (!open) return null;
   const worker = mode === "worker";
   const customerId = typeof order?.user === "string" ? order.user : order?.user?._id || order?.user?.id;
@@ -184,47 +185,10 @@ export default function CourierDetailsModal({
   const defaultLocationMissing = saveCustomerLocation && showDelivery && addressOrLocationMissing;
   const primaryDisabled = mapReviewPending || isSaving || assignmentMissing || taskMissing || missingFields.length > 0 || (readOnly && requiresSave) || (worker && sheet?.problems?.length > 0 && !needsSave);
 
-  return createPortal(
-    <div onKeyDown={onKeyDown} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 px-3 py-6">
-      <div
-        ref={dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="courier-details-title"
-        className="max-h-full w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-xl ring-1 ring-slate-200"
-      >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100">
-                {worker ? <FiClipboard className="h-4 w-4" aria-hidden="true" /> : <FiTruck className="h-4 w-4" aria-hidden="true" />}
-              </span>
-              <div>
-                <h2
-                  id="courier-details-title"
-                  className="text-base font-semibold text-slate-900"
-                >
-                  {worker ? "Prepare Order" : "Courier details"}
-                </h2>
-                <div className="text-xs text-slate-500">Order {orderNumber}</div>
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSaving}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:text-slate-300"
-            aria-label={worker ? "Close prepare order" : "Close courier details"}
-          >
-            <FiX className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="grid gap-4 p-4 lg:grid-cols-[1fr_1fr]">
+  const content = <>
+        <div className={(embedded ? 'grid gap-4' : 'grid gap-4 p-4') + (worker || showCourierTools ? ' lg:grid-cols-[1fr_1fr]' : '')}>
           <div className="space-y-4">
-            {pickupPanel}
-            {!worker && (
+            {!worker && showCourierTools && (
             <section className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
               <div className="text-sm font-semibold text-slate-900">Pickup</div>
               <div className="mt-1 text-xs text-slate-500">
@@ -287,7 +251,7 @@ export default function CourierDetailsModal({
               {!readOnly && goodsOut && <p role="status" className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Pass the updated details to whoever is delivering.</p>}
               {requiresSave && !readOnly && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Suggested from customer profile — review and save for this order.</p>}
               {readOnly && !order?.resolvedDelivery?.details && <p className="mt-3 text-sm text-amber-800">Historical delivery details are unavailable.</p>}
-              {missingFields.length ? (
+              {(worker || showCourierTools) && missingFields.length ? (
                 <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
                   Add {missingFields.map((field) => field.label).join(", ")} before
                   copying.
@@ -333,7 +297,7 @@ export default function CourierDetailsModal({
               </fieldset>
             </section>}
 
-            {!worker && (
+            {!worker && showCourierTools && (
             <section className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
               <div className="flex items-center justify-between gap-3">
                 <div className="text-sm font-semibold text-slate-900">
@@ -364,7 +328,7 @@ export default function CourierDetailsModal({
             )}
           </div>
 
-          <section className="rounded-2xl bg-slate-950 p-3 text-white">
+          {(worker || showCourierTools) && <section className="rounded-2xl bg-slate-950 p-3 text-white">
             <div className="text-sm font-semibold">Message preview</div>
             {worker && <p className="mt-2 text-xs text-slate-300">Items, slots, and quantities come from the order&apos;s reservations. <Link to={`/admin/orders/${order?._id}`} className="underline underline-offset-2">View order and reservations</Link></p>}
             {worker && sheet?.generatedAt && <p className="mt-1 text-xs text-slate-300">Loaded {new Date(sheet.generatedAt).toLocaleString()}</p>}
@@ -376,7 +340,7 @@ export default function CourierDetailsModal({
               value={previewText}
               className="mt-3 h-[28rem] w-full resize-none rounded-xl border border-white/10 bg-slate-900 px-3 py-2 font-mono text-xs leading-5 text-slate-100 outline-none"
             />
-          </section>
+          </section>}
         </div>
 
         {error ? (
@@ -386,18 +350,18 @@ export default function CourierDetailsModal({
         ) : null}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-4 py-3">
-          <button
+          {!embedded && <button
             type="button"
             onClick={onClose}
             disabled={isSaving}
             className="inline-flex items-center justify-center rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
           >
             Close
-          </button>
+          </button>}
           {onRefresh && <button type="button" onClick={onRefresh} disabled={isSaving} className="rounded-xl px-3 py-2 text-sm ring-1 ring-slate-300">Reload details</button>}
           {!readOnly && needsSave && <button type="button" onClick={onSaveOnly} disabled={isSaving || assignmentMissing || taskMissing || defaultLocationMissing || mapReviewPending} className="rounded-xl px-3 py-2 text-sm ring-1 ring-slate-300">{saveCustomerLocation && showDelivery ? "Save details" : "Save for this order"}</button>}
           {worker && sheet?.problems?.length > 0 && <button type="button" onClick={onCopyDraft} disabled={isSaving || assignmentMissing || taskMissing || defaultLocationMissing || mapReviewPending} className="rounded-xl px-3 py-2 text-sm ring-1 ring-slate-300">{needsSave ? "Save & Copy Draft" : "Copy preparation draft"}</button>}
-          <button
+          {(worker || showCourierTools) && <button
             type="button"
             onClick={onSubmit}
             disabled={primaryDisabled}
@@ -415,9 +379,50 @@ export default function CourierDetailsModal({
                 : "bg-slate-900 hover:bg-slate-800",
             ].join(" ")}
           >
-            {isSaving ? "Saving..." : needsSave && !readOnly ? "Save & Copy" : order?.courierPickup?.state === "needs_pickup" ? "Copy courier message" : "Copy"}
+            {isSaving ? "Saving..." : needsSave && !readOnly ? "Save & Copy" : embedded ? "Copy courier message" : "Copy"}
+          </button>}
+        </div>
+  </>;
+  if (embedded) return content;
+
+  return createPortal(
+    <div onKeyDown={onKeyDown} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 px-3 py-6">
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="courier-details-title"
+        className="max-h-full w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-xl ring-1 ring-slate-200"
+      >
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100">
+                {worker ? <FiClipboard className="h-4 w-4" aria-hidden="true" /> : <FiTruck className="h-4 w-4" aria-hidden="true" />}
+              </span>
+              <div>
+                <h2
+                  id="courier-details-title"
+                  className="text-base font-semibold text-slate-900"
+                >
+                  {worker ? "Prepare Order" : "Courier details"}
+                </h2>
+                <div className="text-xs text-slate-500">Order {orderNumber}</div>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSaving}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:text-slate-300"
+            aria-label={worker ? "Close prepare order" : "Close courier details"}
+          >
+            <FiX className="h-4 w-4" />
           </button>
         </div>
+
+        {content}
       </div>
     </div>, document.body
   );

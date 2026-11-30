@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { Link } from 'react-router-dom';
 import { FiAlertCircle, FiArchive, FiCheckCircle, FiClock, FiCreditCard, FiExternalLink, FiFileText, FiPackage, FiSlash, FiTruck } from 'react-icons/fi';
-import { getAdminOrderActionState } from '../../utils/adminOrderActions';
+import { adminDeliveryLabels, getAdminDeliveryAction, getAdminOrderActionState, ORDER_DELIVERY_EVENTS } from '../../utils/adminOrderActions';
 import { orderDestination } from '../../utils/adminOrderListState';
 import { getOrderTotals } from '../../utils/orderTotals';
 import { formatInvoiceMoneyMinor, normalizeMinorUnitFactor } from '../../utils/invoiceMoney';
@@ -36,10 +36,6 @@ function Part({ label, part, children }) {
   </div>;
 }
 
-const pickupActions = {
-  needs_pickup: 'Arrange pickup',
-  review_booking: 'Review booking',
-};
 const pickupTime = new Intl.DateTimeFormat('en-AE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dubai' });
 const pickupAge = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
 
@@ -54,14 +50,12 @@ function PackedSince({ value, observedAt }) {
 }
 
 function Delivery({ order, part, onAction, isBusy, observedAt }) {
-  const state = order.courierPickupState;
-  const actionLabel = state === 'needs_pickup' && order.pickupMissingDetails ? 'Add delivery details' : pickupActions[state];
+  const action = getAdminDeliveryAction(order);
+  const label = adminDeliveryLabels[action];
   return <Part label="Delivery" part={part}>
-    {state === 'needs_pickup' && order.packedAt && <PackedSince value={order.packedAt} observedAt={observedAt} />}
-    {state === 'review_plan' && <button type="button" onClick={() => onAction(order, { id: 'delivery-method' })}
-      disabled={isBusy(order, 'delivery-method')} className={textAction}>Choose delivery method</button>}
-    {actionLabel && <button type="button" onClick={() => onAction(order, { id: 'delivery-details' })}
-      disabled={isBusy(order, 'delivery-details')} className={textAction}>{actionLabel}</button>}
+    {action === 'arrange_pickup' && order.packedAt && <PackedSince value={order.packedAt} observedAt={observedAt} />}
+    {label && <button type="button" onClick={() => onAction(order, { id: 'delivery' })}
+      disabled={isBusy(order, 'delivery')} className={textAction}>{label}</button>}
   </Part>;
 }
 
@@ -117,15 +111,19 @@ function Stock({ order, state, query, labeled = false }) {
   </div>;
 }
 
+const isDeliveryAction = id => Boolean(ORDER_DELIVERY_EVENTS[id]) || ['delivery-assignment', 'delivery-details', 'delivery-method'].includes(id);
+
 function Actions({ order, state, query, onAction, isBusy }) {
-  const action = state.primaryAction;
+  const action = isDeliveryAction(state.primaryAction?.id)
+    ? state.secondaryActions.find(item => item.id === 'create-invoice') : state.primaryAction;
+  const secondary = state.secondaryActions.filter(item => !isDeliveryAction(item.id) && item.id !== action?.id);
   const href = action && actionHref(order, action, query);
   const color = action?.quiet ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' : 'bg-blue-700 text-white hover:bg-blue-800';
   const busy = action && isBusy(order, action.id);
   const content = action && <><AdminOrderActionIcon id={action.id} busy={busy} /><span className="min-w-0">{busy ? 'Working…' : action.label}</span></>;
   return <div className="flex flex-wrap items-start justify-end gap-2">
     {action && (href && !busy ? <Link to={href} title={action.reason || undefined} className={button + ' ' + color}>{content}</Link> : <button type="button" className={button + ' ' + color} title={action.reason || undefined} disabled={busy} onClick={() => onAction(order, action)}>{content}</button>)}
-    <AdminOrderMoreMenu label={(order.user?.name || 'Client unavailable') + ' · ' + (order.orderNumber || order._id)} items={state.secondaryActions.map(item => ({ ...item, href: actionHref(order, item, query), disabled: isBusy(order, item.id) }))} onAction={item => onAction(order, item)} />
+    <AdminOrderMoreMenu label={(order.user?.name || 'Client unavailable') + ' · ' + (order.orderNumber || order._id)} items={secondary.map(item => ({ ...item, href: actionHref(order, item, query), disabled: isBusy(order, item.id) }))} onAction={item => onAction(order, item)} />
   </div>;
 }
 

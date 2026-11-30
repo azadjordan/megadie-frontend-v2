@@ -1,16 +1,16 @@
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSelector } from 'react-redux';
 import { FiRefreshCw, FiUserCheck } from 'react-icons/fi';
 import { toast } from 'react-toastify';
-import PackingDialog from './PackingDialog';
 import { useGetDeliveryTaskQuery, useGetDeliveryWorkersQuery, useAssignDeliveryMutation } from '../../features/packing/deliveryApiSlice';
 import { packingPrimary, packingSecondary, packingError, subscribePackingNetwork } from '../../utils/packing';
 
-export default function DeliveryAssignmentDialog({ orderId, onClose }) {
+export default function DeliveryAssignmentForm({ orderId, onSaved, onBusyChange }) {
   const admin = useSelector(state => Boolean(state.auth.userInfo?.isAdmin));
   const taskQuery = useGetDeliveryTaskQuery(orderId, { refetchOnMountOrArgChange: true });
   const workers = useGetDeliveryWorkersQuery(orderId, { refetchOnMountOrArgChange: true, skip: !admin });
   const [save, { isLoading }] = useAssignDeliveryMutation();
+  useEffect(() => { onBusyChange?.(isLoading); }, [isLoading, onBusyChange]);
   const [selected, setSelected] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
@@ -37,13 +37,13 @@ export default function DeliveryAssignmentDialog({ orderId, onClose }) {
     try {
       await save({ orderId, workerId: selected === 'none' ? null : selected, expectedRevision: reviewedVersion, ...(out ? { confirmedHandover: confirmed } : {}) }).unwrap();
       toast.success(selected === 'none' ? 'Delivery assignment removed.' : 'Delivery assigned to ' + (workers.data?.data?.find(worker => worker._id === selected)?.name || 'the selected worker') + '.');
-      onClose(true);
+      onSaved();
     } catch (err) { setNeedsRefresh(true); setConfirmed(false); setError(packingError(err)); }
     finally { writing.current = false; }
   }
-  return <PackingDialog title={task?.worker ? 'Change delivery worker' : 'Assign delivery'} onClose={() => onClose(false)} busy={isLoading}>
+  return <>
     {!admin ? <p role="status">Delivery assignments are managed by an admin.</p> : !task || workers.isLoading || lost ? <p role="status">{taskQuery.isError ? 'Delivery is no longer available. Close and refresh your work.' : 'Loading delivery assignment…'}</p> : <form onSubmit={submit} className="space-y-4">
-      <div><p className="text-lg font-semibold">{task.customerName}</p><p className="mt-1 text-sm text-slate-500">Current delivery worker: {task.worker?.name || 'Not assigned'}{task.worker?.enabled === false ? ' · access disabled' : ''}</p></div>
+      <p className="text-sm text-slate-600">Current delivery worker: {task.worker?.name || 'Not assigned'}{task.worker?.enabled === false ? ' · access disabled' : ''}</p>
       {!task.canAssign ? <p role="status">{out ? 'An admin must handle a change while goods are out.' : 'This delivery assignment is read-only.'}</p> : <>
         <label className="block text-sm font-medium">Delivery worker<select aria-label="Delivery worker" value={selected} onChange={e => setSelected(e.target.value)} disabled={isLoading || needsRefresh || workers.isError} className="mt-2 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base"><option value="">Choose a worker</option>{workers.data?.data?.map(worker => <option key={worker._id} value={worker._id}>{worker.name}</option>)}{admin && !out && task.worker && <option value="none">Remove delivery assignment</option>}</select></label>
         {workers.isError && <p role="alert">Could not load workers. Use Check latest assignment to retry.</p>}
@@ -57,5 +57,5 @@ export default function DeliveryAssignmentDialog({ orderId, onClose }) {
       {changed && !needsRefresh && <p role="status" className="text-sm text-amber-800">This order changed. Review the latest assignment before saving.</p>}
       {(mustRefresh || workers.isError) && <button type="button" onClick={reload} disabled={isLoading || taskQuery.isFetching} className={packingSecondary}><FiRefreshCw aria-hidden="true" />Check latest assignment</button>}
     </form>}
-  </PackingDialog>;
+  </>;
 }

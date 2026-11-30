@@ -53,6 +53,35 @@ export function canChangeDeliveryMethod(order) {
     (!order.deliveryMovement?.departedAt || Boolean(order.deliveryMovement.slotsReturnedAt));
 }
 
+export function getAdminDeliveryAction(order) {
+  if (order.courierPickup?.nextAction || order.deliveryAction) {
+    return order.courierPickup?.nextAction || order.deliveryAction;
+  }
+  const pickup = order.courierPickup?.state || order.courierPickupState;
+  if (pickup === 'review_booking') return 'review_booking';
+  if (['Delivered', 'Cancelled'].includes(order.status)) return 'history';
+  const held = order.deliveryMovement?.departedAt && !order.deliveryMovement.slotsReturnedAt;
+  if (order.status === 'Shipping' && held && !order.deliveryMovement.returnedAt) return 'receipt';
+  if (pickup === 'review_plan') return 'choose_method';
+  if (pickup === 'needs_pickup') return 'arrange_pickup';
+  if (order.status === 'Shipping' && order.allocationStatus === 'Allocated' && !order.stockFinalizedAt) {
+    if (order.packedAt || held) return 'handoff';
+    if (!order.packingSentAt) return 'manual_handoff';
+  }
+  return 'details';
+}
+
+export const adminDeliveryLabels = {
+  choose_method: 'Choose delivery method',
+  arrange_pickup: 'Arrange pickup',
+  review_booking: 'Review booking',
+  handoff: 'Confirm handoff',
+  receipt: 'Confirm receipt',
+  history: 'Delivery history',
+  manual_handoff: 'Delivery',
+  details: 'Delivery details',
+};
+
 export function getOrderDeliveryActions(order) {
   const f = getAdminOrderFulfillmentState(order);
   const held = f.isShipping && Boolean(order.deliveryMovement?.departedAt && !order.deliveryMovement?.slotsReturnedAt);

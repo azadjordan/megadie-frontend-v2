@@ -1,11 +1,11 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { useSelector } from 'react-redux';
-import { FiCheckCircle, FiEdit3, FiMapPin, FiMoreHorizontal, FiPhone, FiRefreshCw, FiRotateCcw, FiTruck, FiUserCheck } from 'react-icons/fi';
+import { FiCheckCircle, FiEdit3, FiMapPin, FiMoreHorizontal, FiPhone, FiRefreshCw, FiRotateCcw, FiTruck } from 'react-icons/fi';
 import { toast } from 'react-toastify';
+import AdminDeliveryDialog from '../admin/AdminDeliveryDialog';
 import PackingDialog from './PackingDialog';
-import DeliveryAssignmentDialog from './DeliveryAssignmentDialog';
 import { useGetDeliveryTaskQuery, useMoveDeliveryMutation } from '../../features/packing/deliveryApiSlice';
-import { packingPrimary as adminPrimary, workerPrimary, packingSecondary, packingPhoneLink, packingError, subscribePackingNetwork } from '../../utils/packing';
+import { workerPrimary, packingSecondary, packingPhoneLink, packingError, subscribePackingNetwork } from '../../utils/packing';
 import { deliveryMapAction } from '../../utils/delivery';
 
 export function DeliveryContactActions({ delivery }) {
@@ -17,23 +17,32 @@ export function DeliveryContactActions({ delivery }) {
   </div>;
 }
 
-export default function DeliveryControls({ task, onChanged, showStatus = true, assignmentOnly = false }) {
+export default function DeliveryControls({ task, onChanged, showStatus = true }) {
   const isAdmin = useSelector(state => Boolean(state.auth.userInfo?.isAdmin));
-  const packingPrimary = isAdmin ? adminPrimary : workerPrimary;
+  return isAdmin ? <AdminDeliveryControl key={task.orderId} orderId={task.orderId} onClose={onChanged} />
+    : <WorkerDeliveryControls task={task} onChanged={onChanged} showStatus={showStatus} />;
+}
+
+function AdminDeliveryControl({ orderId, onClose }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className={packingSecondary} onClick={() => setOpen(true)}>Delivery</button>
+    {open && <AdminDeliveryDialog orderId={orderId} onClose={() => { setOpen(false); onClose?.(); }} />}
+  </>;
+}
+
+function WorkerDeliveryControls({ task, onChanged, showStatus }) {
   const [action, setAction] = useState(null);
-  const [assigning, setAssigning] = useState(false);
   const online = useSyncExternalStore(subscribePackingNetwork, () => navigator.onLine, () => true);
-  const next = assignmentOnly ? null : task.canDepart ? 'departed' : task.canDeliver ? 'delivered' : null;
-  const changed = () => { setAction(null); setAssigning(false); onChanged?.(); };
+  const next = task.canDepart ? 'departed' : task.canDeliver ? 'delivered' : null;
+  const changed = () => { setAction(null); onChanged?.(); };
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center gap-2">
-      {next && <button type="button" className={packingPrimary} disabled={!online} onClick={() => setAction(next)}>{next === 'departed' ? <FiTruck aria-hidden="true" /> : <FiCheckCircle aria-hidden="true" />}{next === 'departed' ? 'Mark out for delivery' : 'Mark delivered'}</button>}
-      {isAdmin && task.canAssign && <button type="button" className={packingSecondary} disabled={!online} onClick={() => setAssigning(true)}><FiUserCheck aria-hidden="true" />{task.worker ? 'Change delivery worker' : 'Assign delivery worker'}</button>}
-      {!assignmentOnly && (task.canReturn || task.canCorrect) && <details className="relative"><summary className={packingSecondary + ' cursor-pointer list-none'}><FiMoreHorizontal aria-hidden="true" />More</summary><div className="absolute bottom-full right-0 z-30 mb-2 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">{task.canReturn && <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-50" disabled={!online} onClick={() => setAction('returned')}><FiRotateCcw aria-hidden="true" />Returned to store</button>}{task.canCorrect && <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-50" disabled={!online} onClick={() => setAction('corrected')}><FiEdit3 aria-hidden="true" />Correct recorded status</button>}</div></details>}
+      {next && <button type="button" className={workerPrimary} disabled={!online} onClick={() => setAction(next)}>{next === 'departed' ? <FiTruck aria-hidden="true" /> : <FiCheckCircle aria-hidden="true" />}{next === 'departed' ? 'Mark out for delivery' : 'Mark delivered'}</button>}
+      {(task.canReturn || task.canCorrect) && <details className="relative"><summary className={packingSecondary + ' cursor-pointer list-none'}><FiMoreHorizontal aria-hidden="true" />More</summary><div className="absolute bottom-full right-0 z-30 mb-2 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">{task.canReturn && <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-50" disabled={!online} onClick={() => setAction('returned')}><FiRotateCcw aria-hidden="true" />Returned to store</button>}{task.canCorrect && <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-50" disabled={!online} onClick={() => setAction('corrected')}><FiEdit3 aria-hidden="true" />Correct recorded status</button>}</div></details>}
     </div>
-    {showStatus && task.readyReason && (isAdmin || task.worker) && <p role="status" className="text-sm text-amber-800">{task.readyReason}</p>}
+    {showStatus && task.readyReason && task.worker && <p role="status" className="text-sm text-amber-800">{task.readyReason}</p>}
     {showStatus && !online && <p role="status" className="text-sm text-amber-800">Offline. Reconnect before updating delivery.</p>}
-    {isAdmin && assigning && <DeliveryAssignmentDialog orderId={task.orderId} onClose={saved => saved ? changed() : setAssigning(false)} />}
     {action && <DeliveryEventDialog orderId={task.orderId} action={action} onClose={() => setAction(null)} onSaved={changed} />}
   </div>;
 }
@@ -45,8 +54,6 @@ const events = {
   corrected: { label: 'Correct recorded status', text: '', done: 'Delivery status corrected. Packing and stock records retained.', permission: 'canCorrect', Icon: FiEdit3 },
 };
 function DeliveryEventDialog({ orderId, action, onClose, onSaved }) {
-  const isAdmin = useSelector(state => Boolean(state.auth.userInfo?.isAdmin));
-  const packingPrimary = isAdmin ? adminPrimary : workerPrimary;
   const query = useGetDeliveryTaskQuery(orderId, { refetchOnMountOrArgChange: true });
   const [save, { isLoading }] = useMoveDeliveryMutation();
   const [error, setError] = useState('');
@@ -85,7 +92,7 @@ function DeliveryEventDialog({ orderId, action, onClose, onSaved }) {
         <p className="text-sm leading-6 text-slate-600">{action === 'corrected' ? correctionText : config.text}</p>
         {action === 'delivered' && <p className="text-sm leading-6 text-amber-900">If any items were not received or the delivery was refused, contact an admin before confirming.</p>}
         {action === 'corrected' && <><label className="block text-sm font-medium">Reason<textarea maxLength={500} rows={2} value={note} disabled={isLoading || needsRefresh} onChange={e => setNote(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-base" /></label><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={confirmed} disabled={isLoading || needsRefresh} onChange={e => setConfirmed(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />This event was recorded by mistake, and the correction matches the physical situation.</label></>}
-        {!mustRefresh && <button className={packingPrimary + ' w-full'} disabled={reviewedVersion === null || isLoading || query.isFetching || !online || (action === 'corrected' && (!confirmed || !note.trim()))}><config.Icon aria-hidden="true" />{isLoading ? 'Saving…' : config.label}</button>}
+        {!mustRefresh && <button className={workerPrimary + ' w-full'} disabled={reviewedVersion === null || isLoading || query.isFetching || !online || (action === 'corrected' && (!confirmed || !note.trim()))}><config.Icon aria-hidden="true" />{isLoading ? 'Saving…' : config.label}</button>}
       </>}
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
       {!online && <p role="status" className="text-sm text-amber-800">Offline. Reconnect before confirming delivery.</p>}

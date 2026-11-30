@@ -8,7 +8,7 @@ const headings = {
   review_booking: 'Review courier booking',
 };
 
-export default function CourierPickupPanel({ pickup, onAction, saving, error }) {
+export default function CourierPickupPanel({ pickup, onAction, saving, error, onReload, children }) {
   const [courierName, setCourierName] = useState('');
   const { state, booking, canKeepBooking } = pickup;
   const heading = headings[state];
@@ -16,6 +16,7 @@ export default function CourierPickupPanel({ pickup, onAction, saving, error }) 
 
   return <section aria-label="Courier pickup" className="space-y-3 rounded-2xl border border-slate-200 p-3">
     <h3 className="text-sm font-semibold text-slate-900">{heading}</h3>
+    {children}
     {state === 'needs_pickup' && <div className="space-y-2">
       <label className="block text-sm text-slate-700">Courier company
         <input value={courierName} onChange={event => setCourierName(event.target.value)} maxLength={120} disabled={saving} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-2 text-base" />
@@ -33,6 +34,7 @@ export default function CourierPickupPanel({ pickup, onAction, saving, error }) 
         }}>Clear booking</button>
       </div>
     </div>}
-    {error && <p role="alert" className="text-sm text-rose-700">{error} Use Reload details to review the current pickup.</p>}
+    {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+    {error && <button type="button" onClick={onReload} disabled={saving} className={actionClass}>Reload pickup</button>}
   </section>;
 }

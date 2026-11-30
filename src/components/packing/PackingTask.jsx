@@ -37,7 +37,7 @@ function OrderUpdateNotice({ task }) {
   </div>;
 }
 
-export default function PackingTask({ orderId, admin = false, onAssignment }) {
+export default function PackingTask({ orderId, admin = false, onAssignment, onDelivery }) {
   const location = useLocation();
   const listSearch = orderListParams(location.search).toString();
   const packingPrimary = admin ? adminPrimary : workerPrimary;
@@ -239,7 +239,8 @@ export default function PackingTask({ orderId, admin = false, onAssignment }) {
     {offline && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">You are offline. Saved progress is shown; reconnect to continue.</p>}
     {!panel && <>{!feedback?.allocationId && errorBlock}{refreshBlock}</>}
     {task.packedAt && <section aria-label="Packing complete" className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex items-start gap-3"><FiCheckCircle className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" aria-hidden="true" /><div><h2 className="text-lg font-semibold">Packed</h2><p className="mt-2 text-sm text-slate-600">Packed by {task.packedBy} · {packingDate(task.packedAt)}</p>{admin && task.status === 'Shipping' && <button type="button" className={packingSecondary + ' mt-3'} disabled={blocked || Boolean(task.reopenLockReason)} title={task.reopenLockReason || undefined} onClick={() => write('reopen')}>{pending?.action === 'reopen' ? 'Reopening…' : 'Reopen packing'}</button>}{admin && task.reopenLockReason && <p className="mt-2 text-xs text-slate-500">{task.reopenLockReason}</p>}</div></div></section>}
-    {(task.packedAt || admin) && <DeliveryAssignmentPanel orderId={orderId} />}
+    {admin && onDelivery && <button type="button" className={packingSecondary} onClick={onDelivery}>Delivery</button>}
+    {!admin && task.packedAt && <DeliveryAssignmentPanel orderId={orderId} />}
     {admin && openTask && <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-500">{assist ? 'Record only quantities physically picked or returned.' : 'Monitor progress and resolve reported shortages.'}</p><button type="button" disabled={saving} className={textButton} onClick={() => setAssist(!assist)}>{assist ? 'Done editing' : 'Edit picking progress'}</button></div>}
     {!panel && nextLocation && !nextLocation.finish && (nextLocation.allocationId || (!task.canPack && !hasReadyLocation)) && <p ref={nextStepElement} tabIndex={-1} role="status" className={nextLocation.allocationId ? 'sr-only' : 'rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 focus:outline-none'}>{nextLocation.allocationId ? nextLocation.message : hasAlternativeWork ? 'Another location is available. Review the shortage below. ' : 'No other slots are ready to pick. ' + (task.helpRequestedItems > 0 ? 'Admin help has been requested.' : 'Review the unresolved shortages below.')}{!nextLocation.allocationId && !admin && <> <Link to={workerReturnTo(location)} state={{ restoreWorkScroll: true }} className="font-semibold underline">Choose another order</Link></>}</p>}
     <div className="space-y-4">{task.items.map(product => {

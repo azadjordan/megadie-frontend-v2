@@ -6,18 +6,16 @@ import { toast } from "react-toastify";
 import Loader from "../../components/common/Loader";
 import ErrorMessage from "../../components/common/ErrorMessage";
 import AdminPackingPanel from "../../components/admin/AdminPackingPanel";
-import DeliveryAssignmentPanel from "../../components/packing/DeliveryAssignmentPanel";
+import AdminDeliveryDialog from "../../components/admin/AdminDeliveryDialog";
 import EditOrderItemsModal from "../../components/admin/EditOrderItemsModal";
 import AdminOrderAllocation from "../../components/admin/AdminOrderAllocation";
 import CreateInvoiceModal from "../../components/admin/CreateInvoiceModal";
 import OrderDeliveryActions from "../../components/admin/OrderDeliveryActions";
-import { ORDER_DELIVERY_EVENTS } from "../../utils/adminOrderActions";
 import DeliveryMovementModal from "../../components/admin/DeliveryMovementModal";
 import StepCard from "./request-details/StepCard";
 import OrderSummaryPanel from "./order-details/SummaryPanel";
 import { StatusBadge, StockBadge } from "./order-details/Badges";
 import { getOrderTotals } from "../../utils/orderTotals";
-import { orderListParams } from "../../utils/adminOrderListState";
 import {
   canCreateOrderInvoice,
   getCreateInvoiceReason,
@@ -133,7 +131,6 @@ export default function AdminOrderDetailsPage() {
   const location = useLocation();
   const [itemsEditorOpen, setItemsEditorOpen] = useState(false);
   const [stockReturnTarget, setStockReturnTarget] = useState(null);
-  const [deliverAction, setDeliverAction] = useState('departed');
   const editorParams = new URLSearchParams(location.search);
   const requestedItemsEditor = editorParams.get("editItems") === "1";
   const focusProduct = editorParams.get("focusProduct") || "";
@@ -187,13 +184,6 @@ export default function AdminOrderDetailsPage() {
   const extra = savedOrderTotals.extraFee;
 
   const orderId = order?._id || order?.id || "";
-  const courierAction = ({
-    needs_pickup: 'Arrange pickup',
-    booked: 'View courier booking',
-    review_booking: 'Review courier booking',
-  })[order?.courierPickup?.state];
-  const courierParams = orderListParams(location.search);
-  courierParams.set('pickup', orderId);
   const orderStatus = order?.status || "Processing";
   const goodsHeld = orderStatus === 'Shipping' && Boolean(order?.deliveryMovement?.departedAt && !order?.deliveryMovement?.slotsReturnedAt);
   const goodsReturned = goodsHeld && Boolean(order.deliveryMovement.returnedAt);
@@ -656,7 +646,7 @@ export default function AdminOrderDetailsPage() {
     }
   };
 
-  const openDeliverModal = action => { if (order) { setDeliverAction(ORDER_DELIVERY_EVENTS[action.id]); setIsDeliverModalOpen(true); } };
+  const openDeliverModal = () => setIsDeliverModalOpen(true);
   const resumeStockChanges = async () => {
     await refetchOrder();
     const target = stockReturnTarget; setStockReturnTarget(null);
@@ -1172,12 +1162,6 @@ export default function AdminOrderDetailsPage() {
           {tabsNode}
           {renderActiveTab()}
           <AdminPackingPanel order={order} />
-          {(["Shipping", "Delivered"].includes(order.status) || order.courierPickup?.state === "review_booking") && (
-            <DeliveryAssignmentPanel orderId={orderId} assignmentOnly>
-              {courierAction && <Link to={'/admin/orders?' + courierParams}
-                className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-800 underline">{courierAction}</Link>}
-            </DeliveryAssignmentPanel>
-          )}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
@@ -1274,7 +1258,7 @@ export default function AdminOrderDetailsPage() {
         formError={createFormError}
       />
 
-      <DeliveryMovementModal open={isDeliverModalOpen} order={order} action={deliverAction} onClose={closeDeliverModal} />
+      {isDeliverModalOpen && <AdminDeliveryDialog key={orderId} orderId={orderId} onClose={closeDeliverModal} />}
       <DeliveryMovementModal open={Boolean(stockReturnTarget)} order={order} action="reshelved" onClose={() => setStockReturnTarget(null)} onSaved={resumeStockChanges} />
     </div>
   );
