@@ -1,6 +1,12 @@
 import { courierPickupConfig } from "../config/courierConfig.js";
 import { getOrderTotals } from "./orderTotals.js";
 
+export const DELIVERY_METHOD_OPTIONS = [
+  ['courier', 'Courier pickup'],
+  ['company', 'Company delivery'],
+  ['collection', 'Customer collection'],
+];
+
 const clean = (value) => String(value || "").trim();
 
 const formatPhoneForCourier = (value) => {

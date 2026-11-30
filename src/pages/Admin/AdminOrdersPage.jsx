@@ -439,7 +439,7 @@ export default function AdminOrdersPage() {
         id: courierTarget._id, expectedRevision: courierTarget.courierPickup.version, ...action,
       }).unwrap();
       setCourierTarget({ ...courierTarget, courierPickup: data });
-      const messages = { book: 'Courier pickup booked.', clear: 'Booking cleared.', keep: 'Courier booking reconfirmed.', plan: 'Pickup plan saved.' };
+      const messages = { book: 'Courier pickup booked.', clear: 'Booking cleared.', keep: 'Courier booking reconfirmed.' };
       toast.success(messages[action.action]);
     } catch (error) {
       setPickupError(friendlyApiError(error, 'Could not save the pickup.'));
@@ -549,7 +549,7 @@ export default function AdminOrdersPage() {
         : buildCourierShareText(finalOrder, { pickupConfig: { ...courierPickupConfig, courierNotes: courierInstructionNotes } });
       await copyTextToClipboard(text);
       toast.success(draftCopy ? "Preparation draft copied — resolve warnings before acting." : deliveryMode === "worker" ? "Preparation message copied." : "Courier details copied.");
-      if (deliveryMode === "worker" || !finalOrder.courierPickup?.state) closeCourierModal();
+      if (deliveryMode === "worker" || !["needs_pickup", "booked", "review_booking"].includes(finalOrder.courierPickup?.state)) closeCourierModal();
     } catch (error) {
       toast.error(friendlyApiError(error, "Could not save or copy. Your details remain available to review and retry."));
     } finally { deliveryLock.current = false; setDeliveryWorking(false); }
@@ -993,8 +993,7 @@ export default function AdminOrdersPage() {
         open={Boolean(courierTarget)}
         order={courierTarget}
         pickupPanel={deliveryMode === 'courier' && courierTarget?.courierPickup && (
-          <CourierPickupPanel key={courierTarget._id + ':' + (courierTarget.courierPickup.plan || '')}
-            order={{ ...courierTarget, pickup: courierTarget.courierPickup }}
+          <CourierPickupPanel key={courierTarget._id} pickup={courierTarget.courierPickup}
             onAction={savePickup} saving={isSavingCourier} error={pickupError} />
         )}
         form={courierForm}

@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 
 import Loader from "../../components/common/Loader";
 import ErrorMessage from "../../components/common/ErrorMessage";
+import OrderDeliveryMethod from "../../components/admin/OrderDeliveryMethod";
 import AdminPackingPanel from "../../components/admin/AdminPackingPanel";
 import DeliveryAssignmentPanel from "../../components/packing/DeliveryAssignmentPanel";
 import EditOrderItemsModal from "../../components/admin/EditOrderItemsModal";
@@ -135,6 +136,7 @@ export default function AdminOrderDetailsPage() {
   const [deliverAction, setDeliverAction] = useState('departed');
   const editorParams = new URLSearchParams(location.search);
   const requestedItemsEditor = editorParams.get("editItems") === "1";
+  const focusDeliveryMethod = editorParams.get("deliveryMethod") === "1";
   const focusProduct = editorParams.get("focusProduct") || "";
   function closeItemsEditor() {
     setItemsEditorOpen(false);
@@ -1164,10 +1166,12 @@ export default function AdminOrderDetailsPage() {
           {tabsNode}
           {renderActiveTab()}
           <AdminPackingPanel order={order} />
-          {order.courierPickup?.state && <Link to={'/admin/orders?pickup=' + orderId} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-blue-800 underline">
-            <FiTruck aria-hidden="true" />{({ needs_pickup: 'Arrange courier pickup', review_plan: 'Review pickup plan', booked: 'View courier booking', review_booking: 'Review courier booking' })[order.courierPickup.state]}
-          </Link>}
-          {["Shipping", "Delivered"].includes(order.status) && <DeliveryAssignmentPanel orderId={orderId} assignmentOnly />}
+          {(["Shipping", "Delivered"].includes(order.status) || order.courierPickup?.state === "review_booking") && (
+            <DeliveryAssignmentPanel orderId={orderId} assignmentOnly>
+              <OrderDeliveryMethod key={orderId} order={order} focusMethod={focusDeliveryMethod}
+                listSearch={location.search} reloadOrder={refetchOrder} />
+            </DeliveryAssignmentPanel>
+          )}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
