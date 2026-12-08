@@ -50,6 +50,14 @@ function PackedSince({ value, observedAt }) {
 }
 
 function Delivery({ order, part, onAction, isBusy, observedAt }) {
+  if (order.stockReturn?.task) {
+    const task = order.stockReturn;
+    const status = task.releasedAt ? { label: 'Stock released', tone: 'complete' } :
+      task.issues ? { label: 'Return needs help', tone: 'followUp' } : { label: 'Returning to slots', tone: 'active' };
+    return <Part label="Delivery" part={{ ...status, icon: 'reservation', detail: task.releasedAt ? '' : task.checked + ' of ' + task.total + ' lines accounted for' }}>
+      <Link to={'/admin/returns/' + task.task} className={textAction}>{task.issues ? 'Review return issues' : 'View return'}</Link>
+    </Part>;
+  }
   const action = getAdminDeliveryAction(order);
   const label = adminDeliveryLabels[action];
   return <Part label="Delivery" part={part}>
@@ -116,7 +124,8 @@ const isDeliveryAction = id => Boolean(ORDER_DELIVERY_EVENTS[id]) || ['delivery-
 function Actions({ order, state, query, onAction, isBusy }) {
   const action = isDeliveryAction(state.primaryAction?.id)
     ? state.secondaryActions.find(item => item.id === 'create-invoice') : state.primaryAction;
-  const secondary = state.secondaryActions.filter(item => !isDeliveryAction(item.id) && item.id !== action?.id);
+  const secondary = state.secondaryActions.filter(item => !isDeliveryAction(item.id) && item.id !== action?.id &&
+    (!order.stockReturn?.task || !['assignment', 'legacy-packing', 'send-worker'].includes(item.id)));
   const href = action && actionHref(order, action, query);
   const color = action?.quiet ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' : 'bg-blue-700 text-white hover:bg-blue-800';
   const busy = action && isBusy(order, action.id);

@@ -50,6 +50,7 @@ export default function DeleteOrderPreviewModal({
   onSubmit,
   needsRefresh = false,
   onRefresh,
+  onStartReturn,
   error,
 }) {
   const dialog = useRef(null);
@@ -95,8 +96,12 @@ export default function DeleteOrderPreviewModal({
   const restoreRows = Array.isArray(stock.restoreRows) ? stock.restoreRows : [];
   const returnRows = Array.isArray(stock.returnRows) ? stock.returnRows : [];
   const isRestore = Number(stock.deductedQty || 0) > 0;
+  const needsReturnTask = Boolean(onStartReturn && (returnRows.length > 0 || (stock.returnTask && !stock.returnReleased)));
+  const canOfferReturn = Boolean(onStartReturn && !stock.returnReleased && orderStatus === 'Shipping' && !isRestore &&
+    (needsReturnTask || (stock.workerAssigned === false && stock.reservedQty > 0)));
   const canSubmit =
     preview?.allowed &&
+    !needsReturnTask &&
     !isLoading &&
     !isDeleting &&
     !needsRefresh &&
@@ -292,8 +297,14 @@ export default function DeleteOrderPreviewModal({
                 </div>
               </section>
 
-              {preview.allowed && stock.requiresPhysicalReturn && <label className="flex min-h-11 items-start gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><input type="checkbox" checked={confirmedPhysicalReturn} onChange={event => onPhysicalReturnChange?.(event.target.checked)} disabled={isDeleting || needsRefresh} className="mt-1 h-5 w-5 shrink-0" /><span>{stock.workerAssigned === false ? "All goods are physically back in their original slots." : "The worker has stopped picking, and all collected goods are physically in their original slots."}</span></label>}
-              {preview.allowed ? (
+              {stock.returnReleased && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">Physical return and stock release were recorded.</p>}
+              {canOfferReturn && <div className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm">
+                <p>{needsReturnTask ? 'Complete the return task before deleting this order.' : 'If any goods were taken from the shelves, record their return first.'}</p>
+                <button type="button" className="min-h-11 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white"
+                  onClick={() => onStartReturn(stock.returnTask)}>{stock.returnTask ? 'View return' : 'Start return to slots'}</button>
+              </div>}
+              {preview.allowed && stock.requiresPhysicalReturn && !needsReturnTask && <label className="flex min-h-11 items-start gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><input type="checkbox" checked={confirmedPhysicalReturn} onChange={event => onPhysicalReturnChange?.(event.target.checked)} disabled={isDeleting || needsRefresh} className="mt-1 h-5 w-5 shrink-0" /><span>The worker has stopped picking, and no picked goods are outstanding.</span></label>}
+              {preview.allowed && !needsReturnTask ? (
                 <section>
                   <label
                     htmlFor="delete-order-confirm"
@@ -325,7 +336,7 @@ export default function DeleteOrderPreviewModal({
         </div>
 
         <div className="shrink-0 space-y-2 border-t border-slate-200 bg-white px-4 py-3">
-          {needsRefresh ? <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-amber-900"><p>Check the latest order before trying again.</p><button type="button" onClick={onRefresh} disabled={isLoading || isDeleting} className="min-h-11 font-semibold underline">{isLoading ? "Checking…" : "Refresh delete preview"}</button></div> : preview && !preview.allowed ? <p className="text-xs text-rose-700">Resolve the issues above before deleting.</p> : preview && !canSubmit && !isDeleting && <p className="text-xs text-slate-500">{stock.requiresPhysicalReturn && !confirmedPhysicalReturn ? "Confirm the goods are back, then type the order number above." : "Type the order number above to enable deletion."}</p>}
+          {needsRefresh ? <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-amber-900"><p>Check the latest order before trying again.</p><button type="button" onClick={onRefresh} disabled={isLoading || isDeleting} className="min-h-11 font-semibold underline">{isLoading ? "Checking…" : "Refresh delete preview"}</button></div> : preview && !preview.allowed ? <p className="text-xs text-rose-700">Resolve the issues above before deleting.</p> : preview && !needsReturnTask && !canSubmit && !isDeleting && <p className="text-xs text-slate-500">{stock.requiresPhysicalReturn && !confirmedPhysicalReturn ? "Confirm the picking status, then type the order number above." : "Type the order number above to enable deletion."}</p>}
           <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"

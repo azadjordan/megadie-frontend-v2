@@ -30,6 +30,7 @@ export const apiSlice = createApi({
     'MaintenanceNotice',
     'Packing',
     'WorkerWork',
+    'StockReturn',
     'Product',
     'Order',
     'Invoice',

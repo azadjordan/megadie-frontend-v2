@@ -8,6 +8,18 @@ import { packingCartonReference, packingError, packingSecondary, subscribePackin
 import DeliveryControls, { DeliveryContactActions } from './DeliveryControls';
 
 export default function ActiveWorkCard({ card, refresh, returnTo, onNavigate }) {
+  if (card.kind === 'return') return <article className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <p className="text-xs font-semibold text-indigo-700">Return to slots</p>
+    <h3 className="break-words font-semibold">{card.label || card.orderNumber}</h3>
+    <p className="text-sm text-slate-600">{card.progress.checked} of {card.progress.total} lines accounted for</p>
+    {card.progress.issues > 0 && <p className="text-sm text-amber-900">{card.group === 'waiting' ? 'Waiting for admin' : 'An admin is needed on some lines'}</p>}
+    <Link to={'/packing/returns/' + card.returnId} state={{ workReturnTo: returnTo }} onClick={onNavigate}
+      className={card.group === 'waiting' ? packingSecondary : workerPrimary}>{card.group === 'waiting' ? 'View return' : card.started ? 'Continue return' : 'Start return'}</Link>
+  </article>;
+  return <FulfillmentWorkCard card={card} refresh={refresh} returnTo={returnTo} onNavigate={onNavigate} />;
+}
+
+function FulfillmentWorkCard({ card, refresh, returnTo, onNavigate }) {
   const [save, { isLoading }] = useSavePackingMutation();
   const [error, setError] = useState('');
   const [needsRefresh, setNeedsRefresh] = useState(false);

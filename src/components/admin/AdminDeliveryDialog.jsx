@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { toast } from 'react-toastify';
+import { Link } from 'react-router-dom';
 import PackingDialog from '../packing/PackingDialog';
+import StockReturnAssignment from './StockReturnAssignment';
 import DeliveryAssignmentForm from './DeliveryAssignmentForm';
 import CourierPickupPanel from './CourierPickupPanel';
 import DeliveryDetailsEditor from './DeliveryDetailsEditor';
@@ -31,6 +33,7 @@ const pickupMessages = {
 
 export default function AdminDeliveryDialog({ orderId, onClose }) {
   const [selection, setSelection] = useState('');
+  const [assignReturn, setAssignReturn] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
   const [detailsDirty, setDetailsDirty] = useState(false);
   const [assigning, setAssigning] = useState(false);
@@ -148,6 +151,12 @@ export default function AdminDeliveryDialog({ orderId, onClose }) {
       onAssign={active ? () => goTo('assignment') : undefined} />;
   }
 
+  if (assignReturn) return <StockReturnAssignment orderId={orderId} onClose={() => setAssignReturn(false)} />;
+  if (order?.stockReturn?.task) return <PackingDialog title="Delivery" onClose={onClose}>
+    <p className="mb-3 text-sm text-slate-700">{order.stockReturn.releasedAt ? 'Stock was released through a return.' : 'Fulfillment is paused for a return to slots.'}</p>
+    <Link className={packingPrimary} to={'/admin/returns/' + order.stockReturn.task} onClick={onClose}>View return</Link>
+  </PackingDialog>;
+
   return <PackingDialog title="Delivery" wide={section === 'message'} busy={busy} onClose={() => {
     if (!detailsDirty || window.confirm('Discard unsaved delivery details?')) onClose();
   }}>
@@ -167,11 +176,18 @@ export default function AdminDeliveryDialog({ orderId, onClose }) {
           {selection ? sectionLabels[section] : action === 'manual_handoff' ? 'Confirm handoff' : adminDeliveryLabels[action]}
         </h3>}
         {renderSection()}
+        {active && order.deliveryMovement?.returnedAt && !order.deliveryMovement?.slotsReturnedAt &&
+          <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
+            <p>Keep the carton packed for redelivery, or return the items to their slots and release the reservations.</p>
+            <button type="button" className={packingSecondary} disabled={busy || refreshing} onClick={() => setAssignReturn(true)}>Start return to slots</button>
+          </div>}
         {options.length > 0 && <details key={'actions-' + section} className="border-t border-slate-200 pt-2">
           <summary className="cursor-pointer py-2 text-sm font-medium text-slate-700">More delivery actions</summary>
           <div className="flex flex-wrap gap-2 pt-2">
             {options.map(option => <button key={option} type="button" className={packingSecondary}
               disabled={busy} onClick={() => goTo(option)}>{sectionLabels[option]}</button>)}
+            {active && out && <button type="button" className={packingSecondary} disabled={busy || refreshing}
+              onClick={() => setAssignReturn(true)}>Received with a discrepancy</button>}
           </div>
         </details>}
       </div>}

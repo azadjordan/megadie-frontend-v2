@@ -6,6 +6,7 @@ import { useGetActiveWorkerWorkQuery } from '../../features/packing/workApiSlice
 import { packingSecondary, subscribePackingNetwork } from '../../utils/packing';
 import ActiveWorkCard from '../../components/packing/ActiveWorkCard';
 import RecentWork from '../../components/packing/RecentWork';
+import StockReturnHistory from '../../components/packing/StockReturnHistory';
 
 const sections = [{ key: 'todo', title: 'To do', empty: 'No orders need your action right now.', Icon: FiList }, { key: 'waiting', title: 'Waiting', empty: 'No orders waiting on someone else.', Icon: FiClock }];
 
@@ -36,7 +37,7 @@ export default function WorkerWorkPage() {
   return <div className="space-y-6">
     <header className="flex items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My work</h1><p className="mt-2 text-sm text-slate-500">Your next jobs, in one place.</p></div>{!recent && <button type="button" onClick={query.refetch} disabled={query.isFetching || !online} aria-label="Refresh active work" className={packingSecondary}><FiRefreshCw aria-hidden="true" className={query.isFetching ? 'animate-spin' : ''} /><span className="hidden sm:inline">Refresh</span></button>}</header>
     <nav aria-label="Work view" className="flex gap-6 border-b border-slate-200">{[['active', 'Active work'], ['recent', 'Recent work']].map(([key, label]) => <button key={key} type="button" aria-current={(key === 'recent') === recent ? 'page' : undefined} onClick={() => setParams(key === 'recent' ? { ...pages, tab: 'recent' } : pages)} className={'inline-flex min-h-12 items-center border-b-2 px-1 text-sm font-semibold ' + ((key === 'recent') === recent ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500')}>{label}</button>)}</nav>
-    {recent ? <RecentWork /> : <>
+    {recent ? <><RecentWork /><StockReturnHistory /></> : <>
       {!online && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Offline. Saved work is shown. Reconnect before recording progress.</p>}
       {query.isError && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">{denied ? 'Your worker access changed. Check with an admin.' : groups ? 'Could not refresh. The last saved work is shown.' : 'Could not load your work. Try Refresh.'}</p>}
       {!groups ? !query.isError && <p role="status" className="text-sm text-slate-500">Loading your work…</p> : sections.map(section => {

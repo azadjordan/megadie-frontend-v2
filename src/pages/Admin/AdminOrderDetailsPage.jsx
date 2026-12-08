@@ -7,6 +7,7 @@ import Loader from "../../components/common/Loader";
 import ErrorMessage from "../../components/common/ErrorMessage";
 import AdminPackingPanel from "../../components/admin/AdminPackingPanel";
 import AdminDeliveryDialog from "../../components/admin/AdminDeliveryDialog";
+import StockReturnAssignment from '../../components/admin/StockReturnAssignment';
 import EditOrderItemsModal from "../../components/admin/EditOrderItemsModal";
 import AdminOrderAllocation from "../../components/admin/AdminOrderAllocation";
 import CreateInvoiceModal from "../../components/admin/CreateInvoiceModal";
@@ -131,6 +132,7 @@ export default function AdminOrderDetailsPage() {
   const location = useLocation();
   const [itemsEditorOpen, setItemsEditorOpen] = useState(false);
   const [stockReturnTarget, setStockReturnTarget] = useState(null);
+  const [returnPrompt, setReturnPrompt] = useState('');
   const editorParams = new URLSearchParams(location.search);
   const requestedItemsEditor = editorParams.get("editItems") === "1";
   const focusProduct = editorParams.get("focusProduct") || "";
@@ -187,7 +189,8 @@ export default function AdminOrderDetailsPage() {
   const orderStatus = order?.status || "Processing";
   const goodsHeld = orderStatus === 'Shipping' && Boolean(order?.deliveryMovement?.departedAt && !order?.deliveryMovement?.slotsReturnedAt);
   const goodsReturned = goodsHeld && Boolean(order.deliveryMovement.returnedAt);
-  const movementStockLock = goodsHeld ? goodsReturned
+  const returnHold = order?.stockReturn?.task && orderStatus === 'Shipping' ? order.stockReturn : null;
+  const movementStockLock = returnHold ? 'Fulfillment is paused for this return.' : goodsHeld ? goodsReturned
     ? 'Goods are still packed. Confirm their return to the original slots before changing stock.'
     : 'Goods are out for delivery. Record their return before changing stock.' : '';
   const isCancelled = orderStatus === "Cancelled";
@@ -404,7 +407,7 @@ export default function AdminOrderDetailsPage() {
   const allocationCheckError = needsAllocationCheck && isAllocationsError;
   const canCancelOrder =
     !isCancelled &&
-    !movementStockLock &&
+    (!movementStockLock || Boolean(returnHold?.releasedAt) || Boolean(returnHold) || goodsReturned) &&
     !isStockFinalized &&
     !allocationCheckLoading &&
     !allocationCheckError &&
@@ -611,8 +614,23 @@ export default function AdminOrderDetailsPage() {
 
   const handleCancel = async () => {
     if (!order || isUpdatingStatus || isCancelling) return;
+    if (returnHold && !returnHold.releasedAt) {
+      navigate('/admin/returns/' + returnHold.task);
+      return;
+    }
+    const picked = allocations.some(row => row.pickedQty > 0);
+    if (!returnHold?.releasedAt && orderStatus === 'Shipping' &&
+      (picked || goodsReturned || (!order.packingSentAt && reservedAllocations.length))) {
+      setReturnPrompt('cancel');
+      return;
+    }
+    await confirmCancellation();
+  };
+
+  const confirmCancellation = async () => {
+    setReturnPrompt('');
     const confirmed = window.confirm(
-      `${order.courierPickup?.booking && ["booked", "review_booking"].includes(order.courierPickup.state) ? "Contact " + order.courierPickup.booking.courierName + " to cancel the courier pickup. " : ""}${order.packingSentAt ? "Confirm the worker has stopped picking and any collected goods are physically in their original slots. " : ""}Cancel this order? This will delete the invoice and payments (if any), unreserve all items, and mark the order as Cancelled.`
+      `${order.courierPickup?.booking && ["booked", "review_booking"].includes(order.courierPickup.state) ? "Contact " + order.courierPickup.booking.courierName + " to cancel the courier pickup. " : ""}${order.packingSentAt && !returnHold?.releasedAt ? "Confirm the worker has stopped and no picked goods are outstanding. " : ""}Cancel this order? This will delete the invoice and payments (if any)${returnHold?.releasedAt ? ". Stock release is already recorded." : " and release any remaining reservations."}`
     );
     if (!confirmed) return;
     setOverviewError("");
@@ -963,7 +981,14 @@ export default function AdminOrderDetailsPage() {
       case "stock":
         return (
           <div className="space-y-4">
-          {goodsReturned && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><p>The returned order is still packed. Keep its reservations for the next delivery, or confirm the goods are back in their slots before changing stock.</p><button type="button" onClick={() => setStockReturnTarget('reservations')} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 font-semibold ring-1 ring-amber-200"><FiArchive aria-hidden="true" />Change reservations</button></div>}
+          {returnHold ? <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+            <p>{returnHold.releasedAt ? 'Stock released. Review cancellation or resume fulfillment from the return record.' : 'A return is in progress. The order’s reservations are held.'}</p>
+            <Link className="mt-2 inline-flex min-h-11 items-center font-semibold underline" to={'/admin/returns/' + returnHold.task}>Open return record</Link>
+          </div> : orderStatus === 'Shipping' && !isStockFinalized && reservedAllocations.length > 0 && (!goodsHeld || goodsReturned) &&
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setReturnPrompt('stock')} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 text-sm font-semibold ring-1 ring-slate-300"><FiArchive aria-hidden="true" />Start return to slots</button>
+              {goodsReturned && <button type="button" onClick={() => setStockReturnTarget('reservations')} className="inline-flex min-h-11 items-center rounded-xl bg-white px-3 text-sm font-semibold ring-1 ring-slate-300">Change reservations</button>}
+            </div>}
           <AdminOrderAllocation
             orderId={orderId}
             orderStatus={orderStatus}
@@ -1151,7 +1176,7 @@ export default function AdminOrderDetailsPage() {
             ? ` - Delivered ${formatDateTime(order.deliveredAt)}`
             : ""}
         </div>
-        {order.deliveryMovement && order.status !== 'Cancelled' && <div aria-label="Delivery movement" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        {order.deliveryMovement && order.status !== 'Cancelled' && !returnHold && <div aria-label="Delivery movement" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className={'inline-flex items-center gap-2 rounded-md px-2 py-1 font-semibold ring-1 ring-inset ' + (order.status === 'Delivered' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : movementStockLock && order.deliveryMovement.returnedAt ? 'bg-amber-50 text-amber-900 ring-amber-200' : 'bg-blue-50 text-blue-800 ring-blue-200')}><FiTruck aria-hidden="true" />{order.status === 'Delivered' ? order.deliveryMovement.method === 'collection' ? 'Collected by customer' : 'Delivered' : movementStockLock ? order.deliveryMovement.returnedAt ? 'Back in store · awaiting delivery' : 'Out for delivery' : 'Awaiting delivery'}</span>
           {movementStockLock && <span className="text-slate-600">{order.deliveryMovement.handler}</span>}
         </div>}
@@ -1161,12 +1186,12 @@ export default function AdminOrderDetailsPage() {
         <div className="space-y-4">
           {tabsNode}
           {renderActiveTab()}
-          <AdminPackingPanel order={order} />
+          {!returnHold && <AdminPackingPanel order={order} />}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           {summaryPanel}
-          <div className="rounded-2xl border border-slate-200 bg-white p-3">
+          <div id="close-order" className="rounded-2xl border border-slate-200 bg-white p-3">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -1192,7 +1217,8 @@ export default function AdminOrderDetailsPage() {
                   ? "Updating..."
                   : isCancelled
                   ? "Make Processing"
-                  : "Unreserve & Cancel"}
+                  : returnHold && !returnHold.releasedAt ? 'View return before cancelling'
+                  : returnHold?.releasedAt ? 'Review cancellation' : "Unreserve & Cancel"}
               </button>
             </div>
           </div>
@@ -1260,6 +1286,7 @@ export default function AdminOrderDetailsPage() {
 
       {isDeliverModalOpen && <AdminDeliveryDialog key={orderId} orderId={orderId} onClose={closeDeliverModal} />}
       <DeliveryMovementModal open={Boolean(stockReturnTarget)} order={order} action="reshelved" onClose={() => setStockReturnTarget(null)} onSaved={resumeStockChanges} />
+      {returnPrompt && <StockReturnAssignment orderId={orderId} onClose={() => setReturnPrompt('')} onNoPicked={returnPrompt === 'cancel' ? confirmCancellation : undefined} />}
     </div>
   );
 }

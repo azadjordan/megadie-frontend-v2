@@ -1,7 +1,10 @@
 import { FiTruck } from 'react-icons/fi';
+import { Link } from 'react-router-dom';
 import { adminDeliveryLabels, getAdminDeliveryAction } from '../../utils/adminOrderActions';
 
 export default function OrderDeliveryActions({ order, onAction }) {
+  if (order.stockReturn?.task) return <Link to={'/admin/returns/' + order.stockReturn.task}
+    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">View return</Link>;
   const label = adminDeliveryLabels[getAdminDeliveryAction(order)];
   if (!label) return null;
   return <button type="button" onClick={onAction}

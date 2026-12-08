@@ -1,7 +1,7 @@
 import { needsMapReview } from "../../utils/customerLocation";
 // src/pages/Admin/AdminOrdersPage.jsx
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FiRefreshCw, FiSearch } from 'react-icons/fi';
 import { toast } from "react-toastify";
 
@@ -11,6 +11,8 @@ import AdminPagination from "../../components/admin/AdminPagination";
 import AddPaymentModal from "../../components/admin/AddPaymentModal";
 import CreateInvoiceModal from "../../components/admin/CreateInvoiceModal";
 import AdminDeliveryDialog from "../../components/admin/AdminDeliveryDialog";
+import StockReturnAssignment from '../../components/admin/StockReturnAssignment';
+import StockReturnHistory from '../../components/packing/StockReturnHistory';
 import CourierDetailsModal from "../../components/admin/CourierDetailsModal";
 import SendToWorkerModal from "../../components/admin/SendToWorkerModal";
 import AdminOrderList from "../../components/admin/AdminOrderList";
@@ -101,6 +103,7 @@ const ORDER_WORK_QUEUE_ITEMS = [
   { key: 'toInvoice', label: 'To invoice', title: 'Orders whose recommended next step is creating an invoice.' },
   { key: 'courierPickup', label: 'Courier pickup', title: 'Orders that need a delivery method, a courier booking, or a booking review.' },
   { key: 'toDeliver', label: 'To deliver', title: 'Orders ready for handoff or awaiting customer receipt.' },
+  { key: 'returns', label: 'Returns', title: 'Returns in progress, needing help, or ready for the next admin action.' },
   { key: 'toFinalize', label: 'Finalize stock', title: 'Delivered orders ready for stock finalization.' },
   { key: 'needsStockCheck', label: 'Stock checks', title: 'Orders with unchecked stock reports, including closed orders.' },
 ];
@@ -163,6 +166,8 @@ function buildOrderListSearchParams(nextState = {}) {
 }
 
 export default function AdminOrdersPage() {
+  const navigate = useNavigate();
+  const [returnOrderId, setReturnOrderId] = useState(null);
   // Note: Server-side filters (must match backend query params)
   const [searchParams, setSearchParams] = useSearchParams();
   const [copyId, setCopyId] = useState(null);
@@ -537,6 +542,7 @@ export default function AdminOrdersPage() {
 
   async function submitDeleteOrder() {
     if (!deleteTarget?._id || deleteId || isDeleting || deletingOrder.current || deleteNeedsRefresh || !deletePreview?.allowed) return;
+    if (deletePreview.stock?.returnRows?.length || (deletePreview.stock?.returnTask && !deletePreview.stock.returnReleased)) return;
     if (deletePreview.stock?.requiresPhysicalReturn && !deletePhysicalReturn) {
       setDeleteFormError("Confirm the worker has stopped and the goods are back in their original slots.");
       return;
@@ -839,6 +845,10 @@ export default function AdminOrdersPage() {
       />
 
       {openDeliveryId && <AdminDeliveryDialog key={openDeliveryId} orderId={openDeliveryId} onClose={closeDelivery} />}
+      {work === 'returns' && <details className="rounded-xl border border-slate-200 bg-white p-4">
+        <summary className="cursor-pointer font-semibold">Return history</summary><div className="mt-3"><StockReturnHistory admin /></div>
+      </details>}
+      {returnOrderId && <StockReturnAssignment orderId={returnOrderId} onClose={() => setReturnOrderId(null)} />}
 
       <AddPaymentModal
         open={Boolean(paymentTarget)}
@@ -869,6 +879,11 @@ export default function AdminOrdersPage() {
         error={deleteFormError}
         needsRefresh={deleteNeedsRefresh}
         onRefresh={() => onDelete(deleteTarget)}
+        onStartReturn={task => {
+          if (task) navigate('/admin/returns/' + task);
+          else setReturnOrderId(deleteTarget?._id);
+          closeDeleteModal();
+        }}
       />
 
       {packingTarget && <SendToWorkerModal orderId={packingTarget._id} onClose={() => setPackingTarget(null)} onLegacy={() => { const target = packingTarget; setPackingTarget(null); openLegacyPrepareOrder(target); }} />}
