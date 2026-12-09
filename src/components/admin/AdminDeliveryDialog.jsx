@@ -7,6 +7,7 @@ import DeliveryAssignmentForm from './DeliveryAssignmentForm';
 import CourierPickupPanel from './CourierPickupPanel';
 import DeliveryDetailsEditor from './DeliveryDetailsEditor';
 import DeliveryMethodForm from './DeliveryMethodForm';
+import OrderEvidence, { OrderEvidenceButton } from './OrderEvidence';
 import { DeliveryHistory, DeliveryMovementForm } from './DeliveryMovementModal';
 import { useGetOrderByIdQuery, useGetOrderMovementQuery, useUpdateCourierPickupMutation, useUpdateOrderMovementMutation } from '../../features/orders/ordersApiSlice';
 import { adminDeliveryLabels, canChangeDeliveryMethod, getAdminDeliveryAction } from '../../utils/adminOrderActions';
@@ -142,7 +143,10 @@ export default function AdminDeliveryDialog({ orderId, onClose }) {
       <p role="status" className="text-sm text-slate-600">Delivery changed. Check the latest order before continuing.</p>
       <button type="button" className={packingSecondary} disabled={refreshing} onClick={reloadMovement}>Check latest delivery</button>
     </div>;
-    if (section === 'history') return <DeliveryHistory view={view} />;
+    if (section === 'history') return <div className="space-y-3">
+      <DeliveryHistory view={view} />
+      <OrderEvidenceButton orderId={orderId} hasWorkerWork={order.hasWorkerWork} onOpen={() => goTo('evidence')} />
+    </div>;
     return <DeliveryMovementForm key={section} order={order} action={section} view={view}
       saving={savingMovement} refreshing={refreshing} save={update => {
         setSelection(section);
@@ -155,6 +159,10 @@ export default function AdminDeliveryDialog({ orderId, onClose }) {
   if (order?.stockReturn?.task) return <PackingDialog title="Delivery" onClose={onClose}>
     <p className="mb-3 text-sm text-slate-700">{order.stockReturn.releasedAt ? 'Stock was released through a return.' : 'Fulfillment is paused for a return to slots.'}</p>
     <Link className={packingPrimary} to={'/admin/returns/' + order.stockReturn.task} onClick={onClose}>View return</Link>
+  </PackingDialog>;
+  if (section === 'evidence') return <PackingDialog key="evidence" title="Photos & notes" onClose={onClose} wide>
+    <button type="button" className={packingSecondary + ' mb-4'} onClick={() => goTo(taskSections[action] === 'history' ? '' : 'history')}>Back to delivery history</button>
+    <OrderEvidence orderId={orderId} />
   </PackingDialog>;
 
   return <PackingDialog title="Delivery" wide={section === 'message'} busy={busy} onClose={() => {

@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import Loader from "../../components/common/Loader";
 import ErrorMessage from "../../components/common/ErrorMessage";
 import AdminPackingPanel from "../../components/admin/AdminPackingPanel";
+import { OrderEvidenceButton } from '../../components/admin/OrderEvidence';
 import AdminDeliveryDialog from "../../components/admin/AdminDeliveryDialog";
 import StockReturnAssignment from '../../components/admin/StockReturnAssignment';
 import EditOrderItemsModal from "../../components/admin/EditOrderItemsModal";
@@ -1167,7 +1168,10 @@ export default function AdminOrderDetailsPage() {
             ) : null}
           </div>
 
-          {activeTab !== 'invoice' && <OrderDeliveryActions order={order} onAction={openDeliverModal} />}
+          <div className="flex flex-wrap items-center gap-2">
+            {activeTab !== 'invoice' && <OrderDeliveryActions order={order} onAction={openDeliverModal} />}
+            <OrderEvidenceButton orderId={orderId} hasWorkerWork={order.hasWorkerWork} />
+          </div>
         </div>
 
         <div className="mt-1 text-sm text-slate-500">

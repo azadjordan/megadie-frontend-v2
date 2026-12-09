@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 import { useSavePackingMutation } from '../../features/packing/packingApiSlice';
 import { packingCartonReference, packingError, packingSecondary, subscribePackingNetwork, workerPrimary } from '../../utils/packing';
 import DeliveryControls, { DeliveryContactActions } from './DeliveryControls';
+import WorkerCompletionDialog from './WorkerCompletionDialog';
 
 export default function ActiveWorkCard({ card, refresh, returnTo, onNavigate }) {
   if (card.kind === 'return') return <article className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -23,6 +24,7 @@ function FulfillmentWorkCard({ card, refresh, returnTo, onNavigate }) {
   const [save, { isLoading }] = useSavePackingMutation();
   const [error, setError] = useState('');
   const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [confirmPacking, setConfirmPacking] = useState(false);
   const writing = useRef(false);
   const online = useSyncExternalStore(subscribePackingNetwork, () => navigator.onLine, () => true);
   const waiting = card.group === 'waiting';
@@ -33,6 +35,7 @@ function FulfillmentWorkCard({ card, refresh, returnTo, onNavigate }) {
   const label = packing ? 'Packing' : card.kind === 'handoff' ? 'Collection' : card.deliveryState === 'out' ? 'Out for delivery' : 'Delivery';
   async function markPacked() {
     if (writing.current || !online || needsRefresh || card.nextAction !== 'packed') return;
+    if (card.workerEvidenceEnabled) { setConfirmPacking(true); return; }
     writing.current = true; setError('');
     try {
       await save({ orderId: card.orderId, action: 'packed', expectedRevision: card.version }).unwrap();
@@ -63,5 +66,7 @@ function FulfillmentWorkCard({ card, refresh, returnTo, onNavigate }) {
     </div>
     {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
     {needsRefresh && <button type="button" className={packingSecondary + ' mt-3'} disabled={isLoading || !online} onClick={checkLatest}><FiRefreshCw aria-hidden="true" />Check latest progress</button>}
+    {confirmPacking && <WorkerCompletionDialog stage="packed" orderId={card.orderId} onClose={() => setConfirmPacking(false)}
+      onSaved={() => { setConfirmPacking(false); refresh(); }} />}
   </article>;
 }

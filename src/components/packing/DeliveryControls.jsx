@@ -4,6 +4,7 @@ import { FiCheckCircle, FiEdit3, FiMapPin, FiMoreHorizontal, FiPhone, FiRefreshC
 import { toast } from 'react-toastify';
 import AdminDeliveryDialog from '../admin/AdminDeliveryDialog';
 import PackingDialog from './PackingDialog';
+import WorkerCompletionDialog from './WorkerCompletionDialog';
 import { useGetDeliveryTaskQuery, useMoveDeliveryMutation } from '../../features/packing/deliveryApiSlice';
 import { workerPrimary, packingSecondary, packingPhoneLink, packingError, subscribePackingNetwork } from '../../utils/packing';
 import { deliveryMapAction } from '../../utils/delivery';
@@ -43,7 +44,9 @@ function WorkerDeliveryControls({ task, onChanged, showStatus }) {
     </div>
     {showStatus && task.readyReason && task.worker && <p role="status" className="text-sm text-amber-800">{task.readyReason}</p>}
     {showStatus && !online && <p role="status" className="text-sm text-amber-800">Offline. Reconnect before updating delivery.</p>}
-    {action && <DeliveryEventDialog orderId={task.orderId} action={action} onClose={() => setAction(null)} onSaved={changed} />}
+    {action === 'delivered' && task.workerEvidenceEnabled
+      ? <WorkerCompletionDialog orderId={task.orderId} stage="delivered" onClose={() => setAction(null)} onSaved={changed} />
+      : action && <DeliveryEventDialog orderId={task.orderId} action={action} onClose={() => setAction(null)} onSaved={changed} />}
   </div>;
 }
 

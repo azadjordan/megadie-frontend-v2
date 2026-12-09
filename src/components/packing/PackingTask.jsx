@@ -6,6 +6,7 @@ import { FiAlertCircle, FiArrowLeft, FiArrowRight, FiCheck, FiEdit3, FiCheckCirc
 import { useGetPackingOrderQuery, useSavePackingMutation } from "../../features/packing/packingApiSlice";
 import { packingQuantity, packingError, needsPackingRefresh, packingTaskLabel, packingProgressLabel, packingUnitProgressLabel, packingCartonReference, packingDate, packingPrimary as adminPrimary, workerPrimary, workerReturnTo, packingSecondary } from "../../utils/packing";
 import PackingDialog from "./PackingDialog";
+import WorkerCompletionDialog from './WorkerCompletionDialog';
 import DeliveryAssignmentPanel from './DeliveryAssignmentPanel';
 import { CompletedWorkSummary } from './RecentWork';
 import PackingHandoff from './PackingHandoff';
@@ -42,6 +43,7 @@ export default function PackingTask({ orderId, admin = false, onAssignment, onDe
   const listSearch = orderListParams(location.search).toString();
   const packingPrimary = admin ? adminPrimary : workerPrimary;
   const [panel, setPanel] = useState(null);
+  const [confirmPacking, setConfirmPacking] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState(null);
   const [pending, setPending] = useState(null);
@@ -269,9 +271,14 @@ export default function PackingTask({ orderId, admin = false, onAssignment, onDe
     })}</div>
     {editable && <footer className="sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-sm font-semibold tabular-nums">{packingUnitProgressLabel(unitSummary)}</p><p className="text-xs tabular-nums text-slate-500">{unitsLeft} remaining</p></div>{task.canPack ? <p className="mt-1 text-xs text-slate-500">All units picked. Pack and label the carton, then finish.</p> : hasAlternativeWork && !hasReadyLocation ? <p className="mt-1 text-xs text-amber-800">Review the shortage to continue at another location.</p> : task.helpRequestedItems > 0 && !hasReadyLocation && <p className="mt-1 text-xs text-amber-800">Waiting for admin</p>}</div>
-      <button ref={finishButton} type="button" disabled={blocked || !task.canPack} className={packingPrimary + ' shrink-0'} onClick={() => write('packed')}><FiCheckCircle aria-hidden="true" />{pending?.action === 'packed' ? 'Saving...' : 'Mark packed'}</button>
+      <button ref={finishButton} type="button" disabled={blocked || !task.canPack} className={packingPrimary + ' shrink-0'} onClick={() => {
+        if (!admin && task.workerEvidenceEnabled) setConfirmPacking(true);
+        else write('packed');
+      }}><FiCheckCircle aria-hidden="true" />{pending?.action === 'packed' ? 'Saving...' : 'Mark packed'}</button>
     </footer>}
     {admin && <AdminPackingStockReports orderId={orderId} task={task} onRefresh={() => query.refetch().unwrap()} refreshing={query.isFetching} offline={offline} />}
+    {confirmPacking && <WorkerCompletionDialog stage="packed" orderId={orderId} onClose={() => setConfirmPacking(false)}
+      onSaved={() => { setConfirmPacking(false); query.refetch(); }} />}
     {panel && <PackingDialog title={panel.mode === 'edit' ? allocation?.problemQty > 0 ? 'Update picked total' : 'Correct count' : 'Not enough here'} onClose={closePanel} busy={saving || handlingShortage}>
       {discard ? <div className="space-y-4"><p>Discard unsaved changes?</p><div className="flex flex-wrap gap-2"><button type="button" className={packingPrimary} onClick={() => setDiscard(false)}>Keep editing</button><button type="button" className={packingSecondary} onClick={() => { setPanel(null); setDiscard(false); }}>Discard changes</button></div></div> : <div className="space-y-4">
         <div><p className="break-words text-base font-semibold">{admin ? item?.sku : item?.name || item?.sku}</p><p className="mt-1 break-words text-xs text-slate-500">{admin ? item?.name : item?.sku}</p><p className="mt-3 text-lg font-semibold">{allocation?.slot || 'Location changed'}</p></div>

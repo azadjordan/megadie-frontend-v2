@@ -2,8 +2,9 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import { logout as logoutAction } from '../features/auth/authSlice'
 
+export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 const rawBaseQuery = fetchBaseQuery({
-  baseUrl: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api',
+  baseUrl: apiBaseUrl,
   credentials: 'include',
 })
 
