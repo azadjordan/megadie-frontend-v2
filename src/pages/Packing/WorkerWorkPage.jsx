@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { useSelector } from 'react-redux';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { FiList, FiClock, FiRefreshCw } from 'react-icons/fi';
@@ -9,6 +9,8 @@ import RecentWork from '../../components/packing/RecentWork';
 import StockReturnHistory from '../../components/packing/StockReturnHistory';
 
 const sections = [{ key: 'todo', title: 'To do', empty: 'No orders need your action right now.', Icon: FiList }, { key: 'waiting', title: 'Waiting', empty: 'No orders waiting on someone else.', Icon: FiClock }];
+const workTabs = [['active', 'Active work'], ['recent', 'Recent work']];
+const resumeAfterMs = 10 * 60 * 1000;
 
 export default function WorkerWorkPage() {
   const [params, setParams] = useSearchParams();
@@ -16,13 +18,58 @@ export default function WorkerWorkPage() {
   const userId = useSelector(state => state.auth.userInfo?._id);
   const recent = params.get('tab') === 'recent';
   const pages = Object.fromEntries(['todoPage', 'waitingPage'].filter(key => /^[1-9]\d{0,4}$/.test(params.get(key) || '')).map(key => [key, params.get(key)]));
-  const query = useGetActiveWorkerWorkQuery(pages, { skip: recent, pollingInterval: 15000, skipPollingIfUnfocused: true, refetchOnReconnect: true, refetchOnFocus: true, refetchOnMountOrArgChange: true });
+  const query = useGetActiveWorkerWorkQuery(pages, { pollingInterval: recent ? 30000 : 15000, skipPollingIfUnfocused: true, refetchOnReconnect: true, refetchOnFocus: true, refetchOnMountOrArgChange: true });
+  const { refetch } = query;
   const denied = [401, 403, 404].includes(query.error?.status);
   const groups = !denied && query.currentData?.groups;
   const online = useSyncExternalStore(subscribePackingNetwork, () => navigator.onLine, () => true);
+  const todoCount = online && query.isSuccess ? query.data?.groups.todo.pagination.total ?? 0 : 0;
+  const todoDescription = useId();
   const returnTo = '/packing' + (params.toString() ? '?' + params.toString() : '');
   const scrollKey = 'worker-work-scroll:' + userId + ':' + location.search;
   const restored = useRef(false);
+  const activeTab = useRef(null);
+
+  useEffect(() => {
+    if (!recent) return;
+    let hiddenAt = null;
+    let pendingResume = null;
+    const cancelResume = () => { pendingResume = null; };
+
+    async function onVisibilityChange() {
+      const now = Date.now();
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = now;
+        cancelResume();
+        return;
+      }
+      const tookBreak = hiddenAt !== null && now - hiddenAt >= resumeAfterMs;
+      hiddenAt = null;
+      if (!tookBreak || !navigator.onLine) return;
+
+      const attempt = Symbol();
+      pendingResume = attempt;
+      let result = await refetch();
+      if (pendingResume !== attempt) return;
+      // A request already in flight can be shared by RTK Query. Check again if it began before the return.
+      if (result.startedTimeStamp < now) result = await refetch();
+      if (pendingResume === attempt && navigator.onLine && !result.error && result.data?.groups.todo.pagination.total > 0) {
+        setParams({}, { replace: true });
+        activeTab.current?.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      }
+    }
+
+    const interactionEvents = ['pointerdown', 'keydown', 'wheel', 'click'];
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    for (const event of interactionEvents) document.addEventListener(event, cancelResume, { capture: true, passive: true });
+    return () => {
+      cancelResume();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      for (const event of interactionEvents) document.removeEventListener(event, cancelResume, true);
+    };
+  }, [recent, refetch, setParams]);
+
   useEffect(() => {
     if (!groups || restored.current) return;
     restored.current = true;
@@ -36,7 +83,22 @@ export default function WorkerWorkPage() {
   }
   return <div className="space-y-6">
     <header className="flex items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My work</h1><p className="mt-2 text-sm text-slate-500">Your next jobs, in one place.</p></div>{!recent && <button type="button" onClick={query.refetch} disabled={query.isFetching || !online} aria-label="Refresh active work" className={packingSecondary}><FiRefreshCw aria-hidden="true" className={query.isFetching ? 'animate-spin' : ''} /><span className="hidden sm:inline">Refresh</span></button>}</header>
-    <nav aria-label="Work view" className="flex gap-6 border-b border-slate-200">{[['active', 'Active work'], ['recent', 'Recent work']].map(([key, label]) => <button key={key} type="button" aria-current={(key === 'recent') === recent ? 'page' : undefined} onClick={() => setParams(key === 'recent' ? { ...pages, tab: 'recent' } : pages)} className={'inline-flex min-h-12 items-center border-b-2 px-1 text-sm font-semibold ' + ((key === 'recent') === recent ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500')}>{label}</button>)}</nav>
+    <nav aria-label="Work view" className="flex gap-6 border-b border-slate-200">
+      {workTabs.map(([key, label]) => {
+        const isRecentTab = key === 'recent';
+        const selected = isRecentTab === recent;
+        return <button key={key} type="button" ref={isRecentTab ? undefined : activeTab} aria-current={selected ? 'page' : undefined}
+          aria-describedby={!isRecentTab && todoCount > 0 ? todoDescription : undefined}
+          onClick={() => setParams(isRecentTab ? { ...pages, tab: 'recent' } : pages)}
+          className={'inline-flex min-h-12 items-center gap-2 border-b-2 px-1 text-sm font-semibold ' + (selected ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500')}>
+          {label}
+          {!isRecentTab && todoCount > 0 &&
+            <span aria-hidden="true" className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-xs tabular-nums text-indigo-700">{todoCount}</span>
+          }
+        </button>;
+      })}
+      {todoCount > 0 && <span id={todoDescription} className="sr-only">{todoCount} {todoCount === 1 ? 'job needs' : 'jobs need'} your action</span>}
+    </nav>
     {recent ? <><RecentWork /><StockReturnHistory /></> : <>
       {!online && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Offline. Saved work is shown. Reconnect before recording progress.</p>}
       {query.isError && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">{denied ? 'Your worker access changed. Check with an admin.' : groups ? 'Could not refresh. The last saved work is shown.' : 'Could not load your work. Try Refresh.'}</p>}

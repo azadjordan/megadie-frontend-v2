@@ -11,6 +11,7 @@ import AdminPagination from "../../components/admin/AdminPagination";
 import AddPaymentModal from "../../components/admin/AddPaymentModal";
 import CreateInvoiceModal from "../../components/admin/CreateInvoiceModal";
 import AdminDeliveryDialog from "../../components/admin/AdminDeliveryDialog";
+import { OrderEvidenceDialog } from "../../components/admin/OrderEvidence";
 import StockReturnAssignment from '../../components/admin/StockReturnAssignment';
 import StockReturnHistory from '../../components/packing/StockReturnHistory';
 import CourierDetailsModal from "../../components/admin/CourierDetailsModal";
@@ -185,6 +186,7 @@ export default function AdminOrdersPage() {
   const deletingOrder = useRef(false);
   const [courierTarget, setCourierTarget] = useState(null);
   const [deliveryOrderId, setDeliveryOrderId] = useState(null);
+  const [evidenceOrderId, setEvidenceOrderId] = useState(null);
   const pickupLink = searchParams.get('pickup');
   const openDeliveryId = deliveryOrderId || (/^[0-9a-f]{24}$/i.test(pickupLink || '') ? pickupLink : null);
   const [workerSheet, setWorkerSheet] = useState(null);
@@ -780,6 +782,7 @@ export default function AdminOrdersPage() {
       case 'assignment': openPrepareOrder(order); break;
       case 'legacy-packing': openLegacyPrepareOrder(order); break;
       case 'delivery': setDeliveryOrderId(order._id); break;
+      case ADMIN_ORDER_ACTION_IDS.PHOTOS_NOTES: setEvidenceOrderId(order._id); break;
       case 'copy-summary': onCopy(order); break;
       case 'delete-order': onDelete(order); break;
       case 'pdf': onInvoicePdf(order); break;
@@ -845,6 +848,7 @@ export default function AdminOrdersPage() {
       />
 
       {openDeliveryId && <AdminDeliveryDialog key={openDeliveryId} orderId={openDeliveryId} onClose={closeDelivery} />}
+      {evidenceOrderId && <OrderEvidenceDialog orderId={evidenceOrderId} onClose={() => setEvidenceOrderId(null)} />}
       {work === 'returns' && <details className="rounded-xl border border-slate-200 bg-white p-4">
         <summary className="cursor-pointer font-semibold">Return history</summary><div className="mt-3"><StockReturnHistory admin /></div>
       </details>}

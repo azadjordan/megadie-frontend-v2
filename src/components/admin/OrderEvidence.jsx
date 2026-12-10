@@ -55,10 +55,14 @@ export function OrderEvidenceButton({ orderId, hasWorkerWork, onOpen }) {
   return <>
     {canView && <button type="button" className={packingSecondary}
       onClick={onOpen || (() => setOpen(true))}><FiImage aria-hidden="true" />Photos &amp; notes</button>}
-    {open && <PackingDialog title="Photos & notes" onClose={() => setOpen(false)} wide>
-      <OrderEvidence orderId={orderId} />
-    </PackingDialog>}
+    {open && <OrderEvidenceDialog orderId={orderId} onClose={() => setOpen(false)} />}
   </>;
+}
+
+export function OrderEvidenceDialog({ orderId, onClose }) {
+  return <PackingDialog title="Photos & notes" onClose={onClose} wide>
+    <OrderEvidence orderId={orderId} />
+  </PackingDialog>;
 }
 
 export default function OrderEvidence({ orderId, orderNumber }) {

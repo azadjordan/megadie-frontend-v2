@@ -31,6 +31,7 @@ function Part({ label, part, children }) {
     <p className="text-xs font-medium text-slate-500">{label}</p>
     <StatusTag part={part} />
     {part.detail && <p className="break-words text-xs leading-5 text-slate-600">{part.detail}</p>}
+    {part.evidenceLabel && <p className="break-words text-xs font-medium leading-5 text-slate-700">{part.evidenceLabel}</p>}
     {children}
     {part.picking && <div role="progressbar" aria-label="Products fully picked" aria-valuemin={0} aria-valuemax={part.picking.total} aria-valuenow={part.picking.collected} aria-valuetext={`${part.picking.collected} of ${part.picking.total} products fully picked`} className="h-1.5 w-full max-w-48 overflow-hidden rounded-full bg-blue-100"><div className="h-full rounded-full bg-blue-500" style={{ width: (part.picking.collected / part.picking.total * 100) + '%' }} /></div>}
   </div>;

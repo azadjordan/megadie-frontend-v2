@@ -23,6 +23,7 @@ export const ADMIN_ORDER_ACTION_IDS = Object.freeze({
   ADD_PAYMENT: "add-payment",
   FINALIZE_STOCK: "finalize-stock",
   OPEN_ORDER: "open-order",
+  PHOTOS_NOTES: 'photos-notes',
   SEND_WORKER: 'send-worker', VIEW_PACKING: 'view-packing', REVIEW_HELP: 'review-help',
   ASSIGNMENT: 'assignment', DELIVERY_DETAILS: 'delivery-details', COPY_SUMMARY: 'copy-summary',
   LEGACY_PACKING: 'legacy-packing', REVIEW_REPORTS: 'review-reports', DELETE_ORDER: 'delete-order', PDF: 'pdf',
@@ -34,6 +35,7 @@ export const ADMIN_ORDER_ACTION_LABELS = Object.freeze({
   'delivery-assignment': 'Delivery worker', 'delivery-method': 'Change delivery method',
   'mark-delivered': 'Mark delivered', 'create-invoice': 'Create invoice',
   'add-payment': 'Record payment', 'finalize-stock': 'Finalize stock', 'open-order': 'Open order',
+  'photos-notes': 'Photos & notes',
   'send-worker': 'Assign packing', 'view-packing': 'View packing', 'review-help': 'Review issue',
   assignment: 'Packing worker', 'delivery-details': 'Delivery / courier details',
   'copy-summary': 'Copy order summary', 'legacy-packing': 'Manual packing message',
@@ -218,6 +220,13 @@ function display(label, detail = '', tone = 'neutral', icon = 'waiting') {
   return { label, detail, tone, icon };
 }
 
+const packingEvidenceLabels = {
+  photos: 'Photo attached',
+  unavailable: 'No photo · reason recorded',
+  expired: 'Photo expired',
+  none: 'No proof recorded',
+};
+
 function preparationFor(order, f) {
   const worker = order.assignedTo || '';
   const published = Boolean(order.packingSentAt);
@@ -225,7 +234,7 @@ function preparationFor(order, f) {
   if (f.isDelivered && published && !order.packedAt) return display('Needs review', 'Delivered without Packed confirmation.', 'problem', 'problem');
   if (f.isShipping && order.packedAt && !f.isAllocated) return display('Needs review', 'Packed with incomplete reservations.', 'problem', 'problem');
   if (f.isShipping && order.helpRequestedItems > 0) return display('Needs help', [order.helpRequestedItems + (order.helpRequestedItems === 1 ? ' product needs review' : ' products need review'), worker].filter(Boolean).join(' · '), 'problem', 'problem');
-  if (order.packedAt) return display('Packed', worker, 'complete', 'complete');
+  if (order.packedAt) return { ...display('Packed', worker, 'complete', 'complete'), evidenceLabel: packingEvidenceLabels[order.packingEvidenceMode] };
   if (order.deliveryMovement?.departedAt && !order.deliveryMovement?.slotsReturnedAt) return display('Prepared', 'Manual preparation', 'complete', 'complete');
   if (f.isDelivered && !published) return display('Done', 'Manual preparation', 'complete', 'complete');
   if (f.isProcessing) return display('Not started');
@@ -300,6 +309,7 @@ export function getAdminOrderActionState(order, now = Date.now()) {
   if (paymentAction) secondary.push(paymentAction);
   if (active && !inDelivery && fulfillment.isShipping) secondary.push(buildAction('assignment', { label: published ? 'Packing worker' : 'Assign packing' }));
   if (published || stock.checksPending > 0) secondary.push(buildAction('view-packing', { label: active ? 'View packing' : 'Packing history' }));
+  if (order.hasWorkerWork === true) secondary.push(buildAction(ADMIN_ORDER_ACTION_IDS.PHOTOS_NOTES));
   if (order.courierPickupState !== 'review_plan' && canChangeDeliveryMethod(order)) secondary.push(buildAction('delivery-method'));
   secondary.push(buildAction('delivery-details'), buildAction('copy-summary'));
   if (active && !inDelivery && !published) secondary.push(buildAction('legacy-packing'));
