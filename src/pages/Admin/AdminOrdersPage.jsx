@@ -542,9 +542,9 @@ export default function AdminOrdersPage() {
 
   async function submitDeleteOrder() {
     if (!deleteTarget?._id || deleteId || isDeleting || deletingOrder.current || deleteNeedsRefresh || !deletePreview?.allowed) return;
-    if (deletePreview.stock?.returnRows?.length || (deletePreview.stock?.returnTask && !deletePreview.stock.returnReleased)) return;
+    if (deletePreview.stock?.returnTask && !deletePreview.stock.returnReleased) return;
     if (deletePreview.stock?.requiresPhysicalReturn && !deletePhysicalReturn) {
-      setDeleteFormError("Confirm the worker has stopped and the goods are back in their original slots.");
+      setDeleteFormError("Confirm that all items are in their original slots and picking has stopped.");
       return;
     }
     const confirmText =

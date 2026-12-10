@@ -96,12 +96,12 @@ export default function DeleteOrderPreviewModal({
   const restoreRows = Array.isArray(stock.restoreRows) ? stock.restoreRows : [];
   const returnRows = Array.isArray(stock.returnRows) ? stock.returnRows : [];
   const isRestore = Number(stock.deductedQty || 0) > 0;
-  const needsReturnTask = Boolean(onStartReturn && (returnRows.length > 0 || (stock.returnTask && !stock.returnReleased)));
+  const returnInProgress = Boolean(stock.returnTask && !stock.returnReleased);
+  const canConfirmDelete = preview?.allowed && !returnInProgress;
   const canOfferReturn = Boolean(onStartReturn && !stock.returnReleased && orderStatus === 'Shipping' && !isRestore &&
-    (needsReturnTask || (stock.workerAssigned === false && stock.reservedQty > 0)));
+    (returnInProgress || returnRows.length > 0 || (stock.workerAssigned === false && stock.reservedQty > 0)));
   const canSubmit =
-    preview?.allowed &&
-    !needsReturnTask &&
+    canConfirmDelete &&
     !isLoading &&
     !isDeleting &&
     !needsRefresh &&
@@ -251,8 +251,8 @@ export default function DeleteOrderPreviewModal({
               ) : null}
 
               {returnRows.length > 0 && <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3">
-                <h3 className="text-sm font-semibold text-amber-950">Picked goods to return</h3>
-                <p className="mt-1 text-xs leading-5 text-amber-900">Return these goods to their original slots before confirming. Deleting records the return and releases the reservations; these quantities will not be added to stock again.</p>
+                <h3 className="text-sm font-semibold text-amber-950">Items recorded as picked</h3>
+                <p className="mt-1 text-xs leading-5 text-amber-900">Check these original slots before releasing the reservations.</p>
                 <ul className="mt-3 divide-y divide-amber-200">{returnRows.map(row => <li key={row.allocationId} className="flex flex-wrap items-start justify-between gap-2 py-2 text-sm"><div className="min-w-0"><p className="break-words font-semibold text-slate-900">{row.sku || row.productName}</p><p className="mt-1 text-xs text-slate-600">Original slot: {row.slotLabel}</p></div><span className="font-semibold text-amber-950">{packingQuantity(row.qty, row.unit)}</span></li>)}</ul>
               </section>}
 
@@ -299,12 +299,12 @@ export default function DeleteOrderPreviewModal({
 
               {stock.returnReleased && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">Physical return and stock release were recorded.</p>}
               {canOfferReturn && <div className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm">
-                <p>{needsReturnTask ? 'Complete the return task before deleting this order.' : 'If any goods were taken from the shelves, record their return first.'}</p>
-                <button type="button" className="min-h-11 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white"
-                  onClick={() => onStartReturn(stock.returnTask)}>{stock.returnTask ? 'View return' : 'Start return to slots'}</button>
+                <p>{returnInProgress ? 'Complete the return task before deleting this order.' : 'If items still need to be put away, you can start a return task.'}</p>
+                <button type="button" className="min-h-11 rounded-xl px-3 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
+                  onClick={() => onStartReturn(stock.returnTask)}>{returnInProgress ? 'View return' : 'Start return to slots'}</button>
               </div>}
-              {preview.allowed && stock.requiresPhysicalReturn && !needsReturnTask && <label className="flex min-h-11 items-start gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><input type="checkbox" checked={confirmedPhysicalReturn} onChange={event => onPhysicalReturnChange?.(event.target.checked)} disabled={isDeleting || needsRefresh} className="mt-1 h-5 w-5 shrink-0" /><span>The worker has stopped picking, and no picked goods are outstanding.</span></label>}
-              {preview.allowed && !needsReturnTask ? (
+              {canConfirmDelete && stock.requiresPhysicalReturn && <label className="flex min-h-11 items-start gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><input type="checkbox" checked={confirmedPhysicalReturn} onChange={event => onPhysicalReturnChange?.(event.target.checked)} disabled={isDeleting || needsRefresh} className="mt-1 h-5 w-5 shrink-0" /><span>I’ve verified that all items are in their original slots and picking has stopped.</span></label>}
+              {canConfirmDelete ? (
                 <section>
                   <label
                     htmlFor="delete-order-confirm"
@@ -336,7 +336,7 @@ export default function DeleteOrderPreviewModal({
         </div>
 
         <div className="shrink-0 space-y-2 border-t border-slate-200 bg-white px-4 py-3">
-          {needsRefresh ? <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-amber-900"><p>Check the latest order before trying again.</p><button type="button" onClick={onRefresh} disabled={isLoading || isDeleting} className="min-h-11 font-semibold underline">{isLoading ? "Checking…" : "Refresh delete preview"}</button></div> : preview && !preview.allowed ? <p className="text-xs text-rose-700">Resolve the issues above before deleting.</p> : preview && !needsReturnTask && !canSubmit && !isDeleting && <p className="text-xs text-slate-500">{stock.requiresPhysicalReturn && !confirmedPhysicalReturn ? "Confirm the picking status, then type the order number above." : "Type the order number above to enable deletion."}</p>}
+          {needsRefresh ? <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-amber-900"><p>Check the latest order before trying again.</p><button type="button" onClick={onRefresh} disabled={isLoading || isDeleting} className="min-h-11 font-semibold underline">{isLoading ? "Checking…" : "Refresh delete preview"}</button></div> : preview && !preview.allowed ? <p className="text-xs text-rose-700">Resolve the issues above before deleting.</p> : canConfirmDelete && !canSubmit && !isDeleting && <p className="text-xs text-slate-500">{stock.requiresPhysicalReturn && !confirmedPhysicalReturn ? "Confirm the items are in their original slots and type the order number." : "Type the order number above to enable deletion."}</p>}
           <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
