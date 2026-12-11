@@ -252,8 +252,6 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      <MaintenanceNoticeControl />
-
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-8">
         <StatCard
           title="Requests to review"
@@ -408,6 +406,8 @@ export default function AdminDashboardPage() {
           )}
         </ListCard>
       </div>
+
+      <MaintenanceNoticeControl />
     </div>
   );
 }
