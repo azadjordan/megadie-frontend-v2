@@ -119,9 +119,10 @@ export default function InventoryMoveModal({
                     <button
                       key={rowId}
                       type="button"
+                      disabled={Boolean(row.makeSpaceJob)}
                       onClick={() => onSelectTargetSlot(row)}
                       className={[
-                        "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm ring-1 ring-inset transition",
+                        "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm ring-1 ring-inset transition disabled:opacity-60",
                         isSelected
                           ? "bg-amber-100 text-amber-900 ring-amber-300"
                           : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50",
@@ -131,7 +132,7 @@ export default function InventoryMoveModal({
                         {row.label || "Unknown slot"}
                       </span>
                       <span className="text-xs text-slate-500">
-                        {row.store ? `Store ${row.store}` : "Store -"}
+                        {row.makeSpaceJob ? 'Move in progress' : row.store ? `Store ${row.store}` : "Store -"}
                       </span>
                     </button>
                   );

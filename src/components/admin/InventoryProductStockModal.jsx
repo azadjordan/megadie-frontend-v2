@@ -198,6 +198,7 @@ function InventoryProductStockModalContent({
                           <input
                             type="checkbox"
                             checked={isSelected}
+                            disabled={Boolean(slot.makeSpaceJob)}
                             onChange={() => onToggleSlot(slot)}
                             className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                           />
@@ -215,7 +216,7 @@ function InventoryProductStockModalContent({
                           </div>
                         </div>
                         <div className="text-[11px] text-slate-500 sm:text-xs">
-                          {isSelected ? "Selected" : ""}
+                          {slot.makeSpaceJob ? "Move in progress" : isSelected ? "Selected" : ""}
                         </div>
                       </label>
                     );
@@ -273,6 +274,7 @@ function InventoryProductStockModalContent({
                             </div>
                             <div className="text-[11px] text-slate-500 sm:text-xs">
                               Current qty: {item.qty ?? 0}
+                              {item.slot?.makeSpaceJob && <span className="text-amber-800"> · Move in progress</span>}
                               {Number(item.reservedQty || 0) > 0 ? (
                                 <>
                                   {" "}
@@ -291,6 +293,7 @@ function InventoryProductStockModalContent({
                                 min="0"
                                 step="1"
                                 value={addQty}
+                                disabled={Boolean(item.slot?.makeSpaceJob)}
                                 onChange={(e) =>
                                   onExistingQtyChange(key, e.target.value)
                                 }
@@ -300,11 +303,12 @@ function InventoryProductStockModalContent({
                             </div>
                             <button
                               type="button"
+                              disabled={Boolean(item.slot?.makeSpaceJob)}
                               onClick={() =>
                                 typeof onAdjustExistingSlot === "function" &&
                                 onAdjustExistingSlot(item)
                               }
-                              className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                              className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-50"
                             >
                               Adjust
                             </button>

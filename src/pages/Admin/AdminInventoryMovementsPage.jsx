@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FiChevronDown, FiChevronUp, FiRefreshCw } from "react-icons/fi";
 import AdminInventoryTabs from "../../components/admin/AdminInventoryTabs";
+import AdminMakeSpace from "../../components/admin/AdminMakeSpace";
 import AdminPagination from "../../components/admin/AdminPagination";
 import ErrorMessage from "../../components/common/ErrorMessage";
 import useDebouncedValue from "../../hooks/useDebouncedValue";
@@ -162,7 +163,27 @@ const getMovementRowMeta = (row) => {
   };
 };
 
+function MovementView({ selectMakeSpace, setParams }) {
+  return <nav aria-label="Movement view" className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1">
+    {[["All activity", false], ["Make space", true]].map(([label, selected]) =>
+      <button key={label} type="button" aria-pressed={selected === selectMakeSpace}
+        className={"min-h-10 rounded-lg px-3 text-sm font-medium " + (selected === selectMakeSpace ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100")}
+        onClick={() => setParams(selected ? { view: "make-space" } : {})}>{label}</button>)}
+  </nav>;
+}
+
 export default function AdminInventoryMovementsPage() {
+  const [params, setParams] = useSearchParams();
+  const selectMakeSpace = params.get("view") === "make-space";
+  if (selectMakeSpace) return <div className="space-y-4">
+    <AdminInventoryTabs />
+    <MovementView selectMakeSpace={selectMakeSpace} setParams={setParams} />
+    <AdminMakeSpace />
+  </div>;
+  return <InventoryLedger setParams={setParams} />;
+}
+
+function InventoryLedger({ setParams }) {
   const defaultRange = getDefaultDateRange();
   const [q, setQ] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -241,6 +262,7 @@ export default function AdminInventoryMovementsPage() {
 
   return (
     <div className="space-y-4">
+      {movementsResult?.makeSpaceAvailable && <MovementView selectMakeSpace={false} setParams={setParams} />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-lg font-semibold text-slate-900">Inventory</div>

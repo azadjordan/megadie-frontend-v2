@@ -19,6 +19,7 @@ const SLOT_STORE_TABS = [
 const SLOT_STATUS_STYLES = {
   Active: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   Inactive: "bg-slate-100 text-slate-600 ring-slate-200",
+  "Move in progress": "bg-amber-50 text-amber-800 ring-amber-200",
 };
 
 const formatQty = (value) => {
@@ -62,7 +63,7 @@ const getSlotRowMeta = (row) => {
   const slotLabel = row?.label || "Unknown slot";
   const unitLabel = row?.unit || "-";
   const positionLabel = row?.position ?? "-";
-  const slotStatus = row?.isActive === false ? "Inactive" : "Active";
+  const slotStatus = row?.makeSpaceJob ? "Move in progress" : row?.isActive === false ? "Inactive" : "Active";
   const capacityCbm = Number(row?.cbm) || 0;
   const occupiedCbm =
     typeof row?.occupiedCbm === "number" ? row.occupiedCbm : 0;

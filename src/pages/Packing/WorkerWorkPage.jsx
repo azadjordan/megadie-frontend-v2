@@ -1,30 +1,38 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { useSelector } from 'react-redux';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { Link, createSearchParams, useLocation, useSearchParams } from 'react-router-dom';
 import { FiList, FiClock, FiRefreshCw } from 'react-icons/fi';
 import { useGetActiveWorkerWorkQuery } from '../../features/packing/workApiSlice';
+import { useGetMakeSpaceOverviewQuery } from '../../features/packing/makeSpaceApiSlice';
 import { packingSecondary, subscribePackingNetwork } from '../../utils/packing';
 import ActiveWorkCard from '../../components/packing/ActiveWorkCard';
 import RecentWork from '../../components/packing/RecentWork';
 import StockReturnHistory from '../../components/packing/StockReturnHistory';
+import MakeSpaceSuggestionsPage from './MakeSpaceSuggestionsPage';
 
-const sections = [{ key: 'todo', title: 'To do', empty: 'No orders need your action right now.', Icon: FiList }, { key: 'waiting', title: 'Waiting', empty: 'No orders waiting on someone else.', Icon: FiClock }];
-const workTabs = [['active', 'Active work'], ['recent', 'Recent work']];
+const sections = [{ key: 'todo', title: 'Needs your action', empty: 'No orders need your action right now.', Icon: FiList }, { key: 'waiting', title: 'Waiting', empty: 'No orders are waiting.', Icon: FiClock }];
 const resumeAfterMs = 10 * 60 * 1000;
 
 export default function WorkerWorkPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const userId = useSelector(state => state.auth.userInfo?._id);
-  const recent = params.get('tab') === 'recent';
+  const makeSpace = location.pathname.replace(/\/$/, '') === '/packing/make-space';
+  const recent = !makeSpace && params.get('tab') === 'recent';
+  const active = !makeSpace && !recent;
   const pages = Object.fromEntries(['todoPage', 'waitingPage'].filter(key => /^[1-9]\d{0,4}$/.test(params.get(key) || '')).map(key => [key, params.get(key)]));
-  const query = useGetActiveWorkerWorkQuery(pages, { pollingInterval: recent ? 30000 : 15000, skipPollingIfUnfocused: true, refetchOnReconnect: true, refetchOnFocus: true, refetchOnMountOrArgChange: true });
+  const query = useGetActiveWorkerWorkQuery(pages, { pollingInterval: active ? 15000 : 30000, skipPollingIfUnfocused: true, refetchOnReconnect: true, refetchOnFocus: true, refetchOnMountOrArgChange: true });
   const { refetch } = query;
   const denied = [401, 403, 404].includes(query.error?.status);
   const groups = !denied && query.currentData?.groups;
+  const canMakeSpace = !denied && query.data?.makeSpaceAvailable;
+  const overview = useGetMakeSpaceOverviewQuery(undefined, { skip: !canMakeSpace, pollingInterval: 60000,
+    skipPollingIfUnfocused: true, refetchOnFocus: true, refetchOnReconnect: true, refetchOnMountOrArgChange: true });
+  const ongoing = ['active', 'paused'].includes(overview.currentData?.active?.state);
   const online = useSyncExternalStore(subscribePackingNetwork, () => navigator.onLine, () => true);
   const todoCount = online && query.isSuccess ? query.data?.groups.todo.pagination.total ?? 0 : 0;
-  const todoDescription = useId();
+  const suggestionCount = online && !overview.isError ? overview.currentData?.routes?.length ?? 0 : 0;
+  const tabDescription = useId();
   const returnTo = '/packing' + (params.toString() ? '?' + params.toString() : '');
   const scrollKey = 'worker-work-scroll:' + userId + ':' + location.search;
   const restored = useRef(false);
@@ -81,28 +89,33 @@ export default function WorkerWorkPage() {
   function changePage(key, page) {
     const next = new URLSearchParams(params); next.delete('tab'); next.set(key + 'Page', String(page)); setParams(next);
   }
+  const activeSearch = createSearchParams(pages).toString();
+  const tabs = [
+    { key: 'active', label: 'Active orders', to: '/packing' + (activeSearch ? '?' + activeSearch : ''), selected: active,
+      badge: todoCount || null, description: todoCount > 0 ? todoCount + (todoCount === 1 ? ' order needs' : ' orders need') + ' your action' : '' },
+    ...(canMakeSpace || makeSpace ? [{ key: 'make-space', label: 'Make space', to: '/packing/make-space', selected: makeSpace,
+      badge: ongoing ? 'In progress' : suggestionCount || null,
+      description: ongoing ? 'Move in progress' : suggestionCount > 0 ? suggestionCount + ' suggested ' + (suggestionCount === 1 ? 'move' : 'moves') : '' }] : []),
+    { key: 'recent', label: 'Recent orders', to: '/packing?' + createSearchParams({ ...pages, tab: 'recent' }), selected: recent },
+  ];
   return <div className="space-y-6">
-    <header className="flex items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My work</h1><p className="mt-2 text-sm text-slate-500">Your next jobs, in one place.</p></div>{!recent && <button type="button" onClick={query.refetch} disabled={query.isFetching || !online} aria-label="Refresh active work" className={packingSecondary}><FiRefreshCw aria-hidden="true" className={query.isFetching ? 'animate-spin' : ''} /><span className="hidden sm:inline">Refresh</span></button>}</header>
-    <nav aria-label="Work view" className="flex gap-6 border-b border-slate-200">
-      {workTabs.map(([key, label]) => {
-        const isRecentTab = key === 'recent';
-        const selected = isRecentTab === recent;
-        return <button key={key} type="button" ref={isRecentTab ? undefined : activeTab} aria-current={selected ? 'page' : undefined}
-          aria-describedby={!isRecentTab && todoCount > 0 ? todoDescription : undefined}
-          onClick={() => setParams(isRecentTab ? { ...pages, tab: 'recent' } : pages)}
-          className={'inline-flex min-h-12 items-center gap-2 border-b-2 px-1 text-sm font-semibold ' + (selected ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500')}>
-          {label}
-          {!isRecentTab && todoCount > 0 &&
-            <span aria-hidden="true" className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-xs tabular-nums text-indigo-700">{todoCount}</span>
-          }
-        </button>;
-      })}
-      {todoCount > 0 && <span id={todoDescription} className="sr-only">{todoCount} {todoCount === 1 ? 'job needs' : 'jobs need'} your action</span>}
+    <header className="flex items-start justify-between gap-3"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My work</h1>{active && <button type="button" onClick={query.refetch} disabled={query.isFetching || !online} aria-label="Refresh active orders" className={packingSecondary}><FiRefreshCw aria-hidden="true" className={query.isFetching ? 'animate-spin' : ''} /><span className="hidden sm:inline">Refresh</span></button>}</header>
+    <nav aria-label="My work sections" className="grid auto-cols-fr grid-flow-col gap-1 border-b border-slate-200 sm:flex sm:gap-6">
+      {tabs.map(({ key, label, to, selected, badge, description }) => <Link key={key} to={to}
+        ref={key === 'active' ? activeTab : undefined} aria-current={selected ? 'page' : undefined}
+        aria-describedby={description ? tabDescription + key : undefined}
+        className={'inline-flex min-h-12 min-w-0 flex-wrap items-center justify-center gap-x-1 gap-y-0.5 border-b-2 px-1 py-1 text-center text-sm font-semibold sm:gap-x-2 ' + (selected ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600')}>
+        <span>{label}</span>
+        {badge && <span aria-hidden="true" className={'rounded-md px-1.5 py-0.5 text-xs tabular-nums ' + (key === 'active' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700')}>{badge}</span>}
+      </Link>)}
     </nav>
-    {recent ? <><RecentWork /><StockReturnHistory /></> : <>
-      {!online && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Offline. Saved work is shown. Reconnect before recording progress.</p>}
-      {query.isError && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">{denied ? 'Your worker access changed. Check with an admin.' : groups ? 'Could not refresh. The last saved work is shown.' : 'Could not load your work. Try Refresh.'}</p>}
-      {!groups ? !query.isError && <p role="status" className="text-sm text-slate-500">Loading your work…</p> : sections.map(section => {
+    {tabs.filter(tab => tab.description).map(({ key, description }) => <span key={key} id={tabDescription + key} className="sr-only">{description}</span>)}
+    {makeSpace ? canMakeSpace ? <MakeSpaceSuggestionsPage overview={overview} online={online} /> :
+      <p role="status" className="text-sm text-slate-600">{query.isLoading ? 'Loading Make space…' : 'Make space is unavailable.'}</p> :
+      recent ? <><RecentWork /><StockReturnHistory /></> : <>
+      {!online && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Offline. Your last loaded orders are shown. Reconnect before recording progress.</p>}
+      {query.isError && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">{denied ? 'Your worker access changed. Check with an admin.' : groups ? 'Could not refresh. Your last loaded orders are shown.' : 'Could not load active orders. Try Refresh.'}</p>}
+      {!groups ? !query.isError && <p role="status" className="text-sm text-slate-500">Loading active orders…</p> : sections.map(section => {
         const { key, title, empty } = section;
         const Icon = section.Icon;
         const group = groups[key];

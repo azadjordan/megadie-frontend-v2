@@ -259,7 +259,7 @@ export default function StockReturnPage({ admin = false }) {
 
   return <div className="mx-auto max-w-4xl space-y-5 pb-6">
     {admin ? <Link className={packingSecondary} to={exit}>Back to returns</Link> : task?.state === 'completed'
-      ? <Link className={packingSecondary} to="/packing?tab=recent">Back to recent work</Link> : <WorkerBackLink />}
+      ? <WorkerBackLink to="/packing?tab=recent" /> : <WorkerBackLink />}
     {denied ? <p role="status">This return is no longer available to your account.</p> :
       !task ? feedback || <p role="status">Loading return…</p> : <>
         <header className="space-y-2">

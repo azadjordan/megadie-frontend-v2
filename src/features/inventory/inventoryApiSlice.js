@@ -52,6 +52,7 @@ export const inventoryApiSlice = apiSlice.injectEndpoints({
       transformResponse: (response) => ({
         rows: response?.data ?? [],
         pagination: response?.pagination ?? null,
+        makeSpaceAvailable: response?.makeSpaceAvailable === true,
       }),
       providesTags: (result) =>
         result?.rows
