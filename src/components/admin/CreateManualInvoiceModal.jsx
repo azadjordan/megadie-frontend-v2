@@ -1,4 +1,5 @@
 import ErrorMessage from "../common/ErrorMessage";
+import AdminClientPicker from "./AdminClientPicker";
 
 function modalLabel(id) {
   return `create-manual-invoice-${id}`;
@@ -20,7 +21,7 @@ function formatMoney(value) {
 
 export default function CreateManualInvoiceModal({
   open,
-  users,
+  selectedClient,
   form,
   items,
   onClose,
@@ -51,7 +52,7 @@ export default function CreateManualInvoiceModal({
       aria-labelledby={modalLabel("title")}
     >
       <div
-        className="w-full max-w-3xl rounded-2xl bg-white shadow-xl ring-1 ring-slate-200"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-xl ring-1 ring-slate-200"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between border-b border-slate-200 px-4 py-3">
@@ -79,31 +80,15 @@ export default function CreateManualInvoiceModal({
         <div className="px-4 py-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div className="md:col-span-6">
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Client (required)
-              </label>
-              <select
+              <AdminClientPicker
+                id={modalLabel("client")}
+                label="Client (required)"
                 value={form.userId}
-                onChange={(e) => onFieldChange("userId", e.target.value)}
-                disabled={disableUserSelect}
-                className={[
-                  "w-full rounded-xl bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/20",
-                  disableUserSelect ? "cursor-not-allowed bg-slate-50 text-slate-400" : "",
-                ].join(" ")}
-              >
-                <option value="">Select client</option>
-                {(users || []).map((user) => {
-                  const userId = user._id || user.id;
-                  const label = user.name
-                    ? `${user.name}${user.email ? ` - ${user.email}` : ""}`
-                    : user.email || userId;
-                  return (
-                    <option key={userId} value={userId}>
-                      {label}
-                    </option>
-                  );
-                })}
-              </select>
+                selectedClient={selectedClient}
+                clearLabel={form.userId ? "Clear selection" : undefined}
+                disabled={disableUserSelect || isSaving}
+                onChange={nextId => onFieldChange("userId", nextId)}
+              />
             </div>
 
             <div className="md:col-span-3">

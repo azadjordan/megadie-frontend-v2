@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   FiArrowLeft,
   FiCheckCircle,
-  FiChevronDown,
-  FiSearch,
 } from "react-icons/fi";
 import { toast } from "react-toastify";
 
 import Loader from "../common/Loader";
 import ErrorMessage from "../common/ErrorMessage";
 import useDebouncedValue from "../../hooks/useDebouncedValue";
-import { useGetUsersAdminQuery } from "../../features/users/usersApiSlice";
+import AdminClientPicker from "./AdminClientPicker";
 import {
   isPaymentResultUncertain,
   PAYMENT_RETRY_MESSAGE,
@@ -61,12 +59,6 @@ function formatDate(value) {
   }
 }
 
-function friendlyApiError(err) {
-  const msg =
-    err?.data?.message || err?.error || err?.message || "Something went wrong.";
-  return String(msg);
-}
-
 function parsePaymentDate(value) {
   if (!value) return null;
   const parsed = new Date(value);
@@ -75,16 +67,12 @@ function parsePaymentDate(value) {
 }
 
 export default function ReceiveCustomerPaymentModal({
-  open,
   onClose,
   initialCustomer,
   onCompleted,
 }) {
   const backdropMouseDown = useRef(false);
-  const dropdownRef = useRef(null);
-  const [selectedCustomer, setSelectedCustomer] = useState(null);
-  const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
-  const [customerSearch, setCustomerSearch] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState(initialCustomer || null);
   const [amount, setAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
   const [receivedBy, setReceivedBy] = useState("");
@@ -97,95 +85,35 @@ export default function ReceiveCustomerPaymentModal({
   const [confirming, setConfirming] = useState(false);
   const [saveError, setSaveError] = useState(null);
 
-  const initialCustomerId = getUserId(initialCustomer);
-  useEffect(() => {
-    if (!open) return;
-    setSelectedCustomer(initialCustomerId ? initialCustomer : null);
-    setCustomerDropdownOpen(false);
-    setCustomerSearch("");
-    setAmount("");
-    setPaymentMethod("");
-    setReceivedBy("");
-    setPaymentDate(toDateTimeLocalValue(new Date()));
-    setReference("");
-    setNote("");
-    setFieldErrors({});
-    setConfirming(false);
-    setSaveError(null);
-  }, [open, initialCustomerId, initialCustomer]);
-
-  useEffect(() => {
-    if (!customerDropdownOpen) return;
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setCustomerDropdownOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [customerDropdownOpen]);
-
   const customerId = getUserId(selectedCustomer);
-  const trimmedSearch = customerSearch.trim();
-  const debouncedSearch = useDebouncedValue(trimmedSearch, 500);
   const debouncedAmount = useDebouncedValue(amount.trim(), 300);
-  const isSearching = trimmedSearch !== debouncedSearch;
 
   const {
-    data: usersData,
-    isLoading: usersLoading,
-    isError: usersError,
-    error: usersErrorMessage,
-  } = useGetUsersAdminQuery(
-    {
-      page: 1,
-      limit: 20,
-      search: debouncedSearch,
-      role: "user",
-      approvalStatus: "Approved",
-      sort: "name",
-    },
-    { skip: !open || !customerDropdownOpen }
-  );
-
-  const users = useMemo(
-    () => usersData?.data || usersData?.items || [],
-    [usersData]
-  );
-
-  const userOptions = useMemo(() => {
-    if (!customerId) return users;
-    const exists = users.some((user) => String(getUserId(user)) === String(customerId));
-    return exists ? users : [selectedCustomer, ...users].filter(Boolean);
-  }, [users, selectedCustomer, customerId]);
-
-  const {
-    data: preview,
+    currentData: preview,
     isLoading: previewLoading,
     isFetching: previewFetching,
     isError: previewIsError,
     error: previewError,
   } = useGetCustomerPaymentPreviewQuery(
     { userId: customerId, amount: debouncedAmount },
-    { skip: !open || !customerId }
+    { skip: !customerId }
   );
 
   const [allocateCustomerPayment, { isLoading: isSaving }] =
     useAllocateCustomerPaymentMutation();
   const canRetry = isPaymentResultUncertain(saveError);
 
-  if (!open) return null;
-
   const currency = preview?.currency || "AED";
   const factor = preview?.minorUnitFactor || 100;
   const previewCustomerId = getUserId(preview?.customer);
   const isAmountSettling = amount.trim() !== debouncedAmount;
   const previewMatchesCustomer =
-    !preview?.customer || String(previewCustomerId) === String(customerId);
+    Boolean(preview?.customer) && String(previewCustomerId) === String(customerId);
   const previewIsCurrent =
     Boolean(customerId) &&
     !previewLoading &&
     !previewFetching &&
+    !previewIsError &&
     !isAmountSettling &&
     previewMatchesCustomer;
   const previewAmountError = previewIsCurrent ? preview?.amountError : "";
@@ -263,7 +191,7 @@ export default function ReceiveCustomerPaymentModal({
   };
 
   const handleSubmit = async () => {
-    if (!customerId || isSaving) return;
+    if (!customerId || isSaving || (!canRetry && !canReview)) return;
     const paymentDateValue = parsePaymentDate(paymentDate);
     if (!paymentDateValue) {
       setFieldErrors((prev) => ({ ...prev, paymentDate: "Invalid date." }));
@@ -308,7 +236,7 @@ export default function ReceiveCustomerPaymentModal({
       );
     }
 
-    if (previewLoading || previewFetching || isAmountSettling || !previewMatchesCustomer) {
+    if (previewLoading || previewFetching || isAmountSettling) {
       return (
         <div className="rounded-xl bg-slate-50 p-4">
           <Loader />
@@ -318,6 +246,10 @@ export default function ReceiveCustomerPaymentModal({
 
     if (previewIsError) {
       return <ErrorMessage error={previewError} />;
+    }
+
+    if (!previewMatchesCustomer) {
+      return <ErrorMessage message="The allocation preview is unavailable for this customer." />;
     }
 
     if (!preview?.unpaidInvoiceCount) {
@@ -465,10 +397,10 @@ export default function ReceiveCustomerPaymentModal({
                 <button
                   type="button"
                   onClick={handleSubmit}
-                  disabled={isSaving}
+                  disabled={isSaving || (!canRetry && !canReview)}
                   className={[
                     "rounded-xl px-4 py-2 text-sm font-semibold text-white",
-                    isSaving
+                    isSaving || (!canRetry && !canReview)
                       ? "cursor-not-allowed bg-slate-300"
                       : "bg-slate-900 hover:bg-slate-800",
                   ].join(" ")}
@@ -490,89 +422,22 @@ export default function ReceiveCustomerPaymentModal({
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]">
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Customer
-                  </label>
-                  <div className="relative" ref={dropdownRef}>
-                    <button
-                      type="button"
-                      onClick={() => setCustomerDropdownOpen((open) => !open)}
-                      className={[
-                        "flex w-full items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-sm text-slate-900 ring-1 transition hover:bg-slate-50 focus:outline-none focus:ring-2",
-                        fieldErrors.customer
-                          ? "ring-rose-300 focus:ring-rose-200"
-                          : "ring-slate-200 focus:ring-slate-900/20",
-                      ].join(" ")}
-                    >
-                      <span className="truncate">
-                        {customerId ? getUserLabel(selectedCustomer) : "Select customer"}
-                      </span>
-                      <FiChevronDown className="h-4 w-4 text-slate-400" />
-                    </button>
-
-                    {customerDropdownOpen ? (
-                      <div className="absolute z-40 mt-2 w-full rounded-xl bg-white p-2 shadow-xl ring-1 ring-slate-200">
-                        <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
-                          <FiSearch className="h-4 w-4 text-slate-400" />
-                          <input
-                            type="text"
-                            value={customerSearch}
-                            onChange={(e) => setCustomerSearch(e.target.value)}
-                            placeholder="Search approved customers..."
-                            className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="mt-2 max-h-64 overflow-y-auto rounded-lg border border-slate-100 bg-white">
-                          {usersLoading || isSearching ? (
-                            <Loader />
-                          ) : usersError ? (
-                            <div className="px-3 py-2 text-xs text-rose-600">
-                              {friendlyApiError(usersErrorMessage)}
-                            </div>
-                          ) : userOptions.length === 0 ? (
-                            <div className="px-3 py-2 text-xs text-slate-500">
-                              No approved customers found.
-                            </div>
-                          ) : (
-                            userOptions.map((user) => {
-                              const optionId = getUserId(user);
-                              const selected = String(optionId) === String(customerId);
-                              return (
-                                <button
-                                  type="button"
-                                  key={optionId}
-                                  onClick={() => {
-                                    setSelectedCustomer(user);
-                                    setCustomerSearch("");
-                                    setCustomerDropdownOpen(false);
-                                    setConfirming(false);
-                                    setFieldErrors((prev) => {
-                                      const { customer: _removed, ...rest } = prev;
-                                      return rest;
-                                    });
-                                  }}
-                                  className={[
-                                    "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs",
-                                    selected
-                                      ? "bg-slate-100 text-slate-900"
-                                      : "text-slate-600 hover:bg-slate-50",
-                                  ].join(" ")}
-                                >
-                                  <span className="truncate">{getUserLabel(user)}</span>
-                                  {selected ? (
-                                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] text-slate-600">
-                                      Selected
-                                    </span>
-                                  ) : null}
-                                </button>
-                              );
-                            })
-                          )}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
+                  <AdminClientPicker
+                    id="receive-payment-customer"
+                    label="Customer"
+                    value={customerId}
+                    selectedClient={selectedCustomer}
+                    role="user"
+                    approvalStatus="Approved"
+                    placeholder="Select customer"
+                    disabled={isSaving}
+                    invalid={Boolean(fieldErrors.customer)}
+                    onChange={(_id, client) => {
+                      setSelectedCustomer(client);
+                      setConfirming(false);
+                      setFieldErrors(prev => ({ ...prev, customer: undefined }));
+                    }}
+                  />
                   {fieldErrors.customer ? (
                     <div className="mt-1 text-xs font-semibold text-rose-600">
                       {fieldErrors.customer}
@@ -586,7 +451,7 @@ export default function ReceiveCustomerPaymentModal({
                       <label className="block text-xs font-semibold text-slate-600">
                         Amount
                       </label>
-                      {preview?.unpaidTotalMinor > 0 ? (
+                      {previewMatchesCustomer && !previewIsError && preview.unpaidTotalMinor > 0 ? (
                         <button
                           type="button"
                           onClick={() =>
@@ -720,9 +585,9 @@ export default function ReceiveCustomerPaymentModal({
                       Unpaid balance
                     </div>
                     <div className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">
-	                      {previewLoading
-                        ? "..."
-                        : money(preview?.unpaidTotalMinor || 0)}
+                      {!previewMatchesCustomer || previewIsError
+                        ? "--"
+                        : money(preview.unpaidTotalMinor || 0)}
                     </div>
                   </div>
                   <div className="rounded-xl bg-slate-50 px-3 py-2">

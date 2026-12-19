@@ -1,18 +1,14 @@
 import StepCard from "./StepCard";
-import Loader from "../../../components/common/Loader";
+import AdminClientPicker from "../../../components/admin/AdminClientPicker";
 import ErrorMessage from "../../../components/common/ErrorMessage";
 
 export default function OwnerStep({
   userId,
-  setUserId,
+  setSelectedUser,
   selectedUser,
-  originalOwnerId,
+  originalOwner,
   showOwnerEditor,
   setShowOwnerEditor,
-  users,
-  isUsersLoading,
-  isUsersError,
-  usersError,
   quoteLocked,
   lockReason,
   canUpdateOwner,
@@ -35,7 +31,7 @@ export default function OwnerStep({
           type="button"
           onClick={() => {
             if (showOwnerEditor) {
-              setUserId(originalOwnerId || "");
+              setSelectedUser(originalOwner);
               setShowOwnerEditor(false);
               return;
             }
@@ -67,34 +63,16 @@ export default function OwnerStep({
 
       {showOwnerEditor ? (
         <div className="mt-3">
-          {isUsersLoading ? (
-            <Loader />
-          ) : isUsersError ? (
-            <ErrorMessage error={usersError} />
-          ) : (
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Assign user
-              </label>
-              <select
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
-                disabled={quoteLocked}
-                title={quoteLocked ? lockReason : undefined}
-                className={[
-                  "w-full rounded-xl bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/20",
-                  quoteLocked ? "cursor-not-allowed bg-slate-50 text-slate-400" : "",
-                ].join(" ")}
-              >
-                <option value="">Select a user...</option>
-                {users.map((u) => (
-                  <option key={u._id} value={u._id}>
-                    {u.name} - {u.email}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <AdminClientPicker
+            id="request-owner"
+            label="Assign user"
+            value={userId}
+            selectedClient={selectedUser}
+            placeholder="Select a user..."
+            clearLabel={userId ? "Clear selection" : undefined}
+            disabled={quoteLocked || isBusy}
+            onChange={(_id, client) => setSelectedUser(client)}
+          />
         </div>
       ) : null}
 

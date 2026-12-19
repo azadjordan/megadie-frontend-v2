@@ -20,7 +20,7 @@ import {
   useGetAnalyticsOverviewQuery,
   useGetAnalyticsSkusQuery,
 } from "../../features/analytics/analyticsApiSlice";
-import { useGetUsersAdminQuery } from "../../features/users/usersApiSlice";
+import AdminClientPicker from "../../components/admin/AdminClientPicker";
 import { formatInvoiceMoneyMinor, minorToMajor } from "../../utils/invoiceMoney";
 
 const BUSINESS_UTC_OFFSET_MS = 4 * 60 * 60 * 1000;
@@ -653,49 +653,6 @@ function TrendChart({ trend, comparisonEnabled }) {
   );
 }
 
-function CustomerFilter({ value, users, selectedCustomer, onChange }) {
-  const optionMap = new Map();
-  for (const user of users || []) {
-    const userId = getUserId(user);
-    if (!userId || user?.isAdmin) continue;
-    optionMap.set(userId, user);
-  }
-  if (selectedCustomer?._id && !optionMap.has(String(selectedCustomer._id))) {
-    optionMap.set(String(selectedCustomer._id), selectedCustomer);
-  }
-
-  const options = Array.from(optionMap.values()).sort((a, b) =>
-    getCustomerLabel(a).localeCompare(getCustomerLabel(b))
-  );
-
-  return (
-    <div>
-      <label
-        htmlFor="analytics-customer"
-        className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500"
-      >
-        Customer
-      </label>
-      <select
-        id="analytics-customer"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-xl bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-      >
-        <option value="">All Customers</option>
-        {options.map((customer) => {
-          const customerId = getUserId(customer);
-          return (
-            <option key={customerId} value={customerId}>
-              {getCustomerLabel(customer)}
-            </option>
-          );
-        })}
-      </select>
-    </div>
-  );
-}
-
 function CompareFilter({ value, sameDatesLastYearDisabled, onChange }) {
   return (
     <div>
@@ -997,14 +954,6 @@ export default function AdminAnalyticsPage() {
     { skip: !rangeIsValid }
   );
   const {
-    data: usersData,
-  } = useGetUsersAdminQuery({
-    page: 1,
-    limit: 100,
-    role: "user",
-    sort: "name",
-  });
-  const {
     data: skuData,
     isLoading: isSkusLoading,
     isError: isSkusError,
@@ -1033,7 +982,6 @@ export default function AdminAnalyticsPage() {
     comparisonEnabled || Boolean(requestedComparisonRange);
   const selectedCustomer = data?.scope?.customer || null;
   const customerRows = customerData?.customers || [];
-  const customerOptions = usersData?.data || usersData?.items || [];
   const skuRows = skuData?.skus || [];
   const charity = charityData?.charity || {};
   const trend = data?.trend || {};
@@ -1249,10 +1197,15 @@ export default function AdminAnalyticsPage() {
             onChange={updateCompare}
           />
 
-          <CustomerFilter
+          <AdminClientPicker
+            id="analytics-customer"
+            label="Customer"
+            labelClassName="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500"
             value={customerId}
-            users={customerOptions}
-            selectedCustomer={selectedCustomer}
+            selectedClient={selectedCustomer}
+            role="user"
+            placeholder="All Customers"
+            clearLabel="All Customers"
             onChange={updateCustomer}
           />
 

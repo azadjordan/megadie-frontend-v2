@@ -25,7 +25,7 @@ import {
   useLazyGetInvoicePdfQuery,
   useCreateManualInvoiceMutation,
 } from "../../features/invoices/invoicesApiSlice";
-import { useGetUsersAdminQuery } from "../../features/users/usersApiSlice";
+import AdminClientPicker from "../../components/admin/AdminClientPicker";
 
 function formatDate(iso) {
   if (!iso) return "";
@@ -317,18 +317,6 @@ export default function AdminInvoicesPage() {
     user: selectedUserId || undefined,
   });
 
-  const {
-    data: usersData,
-    isLoading: usersLoading,
-    isError: usersError,
-    error: usersErrorMessage,
-  } = useGetUsersAdminQuery({
-    page: 1,
-    limit: 100,
-    role: "all",
-    sort: "name",
-  });
-
   const [getInvoicePdf, { isFetching: isPdfLoading }] =
     useLazyGetInvoicePdfQuery();
   const [createManualInvoice, { isLoading: isCreatingManual, error: manualCreateError }] =
@@ -339,19 +327,6 @@ export default function AdminInvoicesPage() {
 
   const rows = useMemo(() => data?.data || data?.items || [], [data]);
   const total = data?.pagination?.total ?? data?.total ?? rows.length;
-  const users = useMemo(
-    () => usersData?.data || usersData?.items || [],
-    [usersData]
-  );
-
-  const userOptions = useMemo(() => {
-    if (!selectedUserId) return users;
-    const exists = users.some(
-      (user) => String(user?._id || user?.id) === String(selectedUserId)
-    );
-    if (exists) return users;
-    return [{ _id: selectedUserId, email: selectedUserId }, ...users];
-  }, [users, selectedUserId]);
 
   const pagination = useMemo(() => {
     if (!data) return null;
@@ -548,7 +523,6 @@ export default function AdminInvoicesPage() {
     <div className="space-y-4">
       <CreateManualInvoiceModal
         open={showManualModal}
-        users={userOptions}
         form={manualForm}
         items={manualItems}
         onClose={closeManualModal}
@@ -626,43 +600,16 @@ export default function AdminInvoicesPage() {
               "md:contents",
             ].join(" ")}
           >
-            <div>
-              <label
-                htmlFor="invoices-user"
-                className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500"
-              >
-                User
-              </label>
-              <select
+            <div className="col-span-2 min-w-0 md:col-span-1">
+              <AdminClientPicker
                 id="invoices-user"
-                value={selectedUserId ? String(selectedUserId) : ""}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  updateListState(
-                    { user: nextId || "" },
-                    { resetPage: true, replace: true }
-                  );
-                }}
-                disabled={usersLoading && userOptions.length === 0}
-                className="w-full rounded-xl bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
-              >
-                <option value="">
-                  {usersLoading && userOptions.length === 0
-                    ? "Loading users..."
-                    : "All users"}
-                </option>
-                {userOptions.map((user) => {
-                  const userId = user._id || user.id;
-                  const label = user.name
-                    ? `${user.name}${user.email ? ` - ${user.email}` : ""}`
-                    : user.email || userId;
-                  return (
-                    <option key={userId} value={userId}>
-                      {label}
-                    </option>
-                  );
-                })}
-              </select>
+                label="User"
+                labelClassName="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500"
+                value={selectedUserId}
+                placeholder="All users"
+                clearLabel="All users"
+                onChange={nextId => updateListState({ user: nextId }, { resetPage: true, replace: true })}
+              />
             </div>
 
             <div>
@@ -770,11 +717,6 @@ export default function AdminInvoicesPage() {
             <span className="font-semibold text-slate-900">{total}</span> items
             {isDebouncing ? <span className="ml-2">(Searching...)</span> : null}
             {isFetching ? <span className="ml-2">(Updating)</span> : null}
-            {usersError ? (
-              <span className="ml-2 text-rose-600">
-                {friendlyApiError(usersErrorMessage)}
-              </span>
-            ) : null}
           </div>
 
           {pagination ? (

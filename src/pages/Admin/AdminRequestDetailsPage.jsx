@@ -20,7 +20,6 @@ import {
 } from "../../features/quotes/quotesApiSlice";
 import { useLazyGetInventoryProductsQuery } from "../../features/inventory/inventoryApiSlice";
 import { useCreateOrderFromQuoteMutation } from "../../features/orders/ordersApiSlice";
-import { useGetUsersAdminQuery } from "../../features/users/usersApiSlice";
 import { useLazyGetUserPricesQuery } from "../../features/userPrices/userPricesApiSlice";
 import { useLazyGetPriceRulesQuery } from "../../features/priceRules/priceRulesApiSlice";
 import { useCreateManualInvoiceMutation } from "../../features/invoices/invoicesApiSlice";
@@ -77,21 +76,6 @@ export default function AdminRequestDetailsPage() {
   const [showOwnerEditor, setShowOwnerEditor] = useState(false);
   const [activeTab, setActiveTab] = useState("owner");
   const [loadedQuoteKey, setLoadedQuoteKey] = useState("");
-
-  const {
-    data: usersResult,
-    isLoading: isUsersLoading,
-    isError: isUsersError,
-    error: usersError,
-  } = useGetUsersAdminQuery(
-    { limit: 100, sort: "name" },
-    { skip: !showOwnerEditor }
-  );
-
-  const users = useMemo(
-    () => usersResult?.data || usersResult?.items || [],
-    [usersResult?.data, usersResult?.items]
-  );
 
   const [
     updateQuoteOwnerByAdmin,
@@ -150,7 +134,8 @@ export default function AdminRequestDetailsPage() {
   ]);
 
   // Step 1
-  const [userId, setUserId] = useState("");
+  const [selectedUser, setSelectedUser] = useState(null);
+  const userId = getId(selectedUser);
 
   // Step 2
   const [items, setItems] = useState([]);
@@ -189,7 +174,7 @@ export default function AdminRequestDetailsPage() {
 
   if (quote && loadedQuoteKey !== quoteFormKey) {
 
-    setUserId(getId(quote.user));
+    setSelectedUser(quote.user);
 
     setItems(
       (quote.requestedItems || []).map((it) => {
@@ -230,27 +215,6 @@ export default function AdminRequestDetailsPage() {
     setLoadedQuoteKey(quoteFormKey);
   }
 
-  const selectedUser = useMemo(() => {
-    const uid = String(userId || "");
-    const fromList = users.find((u) => String(u._id || u.id) === uid) || null;
-    if (fromList) return fromList;
-    const fallbackUser = quote?.user;
-    if (!fallbackUser) return null;
-    return {
-      _id: getId(fallbackUser),
-      name: fallbackUser?.name || "",
-      email: fallbackUser?.email || "",
-      phoneNumber: fallbackUser?.phoneNumber || "",
-    };
-  }, [users, userId, quote?.user]);
-
-  const manualUserOptions = useMemo(() => {
-    if (selectedUser) return [selectedUser];
-    if (quote?.user) return [quote.user];
-    return [];
-  }, [selectedUser, quote?.user]);
-
-  const originalOwnerId = getId(quote?.user);
   const quoteId = quote?.id || quote?._id;
   const backendStatus = quote?.status || "Processing";
   const showAvailability = backendStatus !== "Cancelled";
@@ -945,15 +909,11 @@ export default function AdminRequestDetailsPage() {
         return (
           <OwnerStep
             userId={userId}
-            setUserId={setUserId}
+            setSelectedUser={setSelectedUser}
             selectedUser={selectedUser}
-            originalOwnerId={originalOwnerId}
+            originalOwner={quote.user}
             showOwnerEditor={showOwnerEditor}
             setShowOwnerEditor={setShowOwnerEditor}
-            users={users}
-            isUsersLoading={isUsersLoading}
-            isUsersError={isUsersError}
-            usersError={usersError}
             quoteLocked={quoteLocked}
             lockReason={quoteLockReason}
             canUpdateOwner={canUpdateOwner}
@@ -1150,6 +1110,10 @@ export default function AdminRequestDetailsPage() {
 
   const submitManualInvoice = async () => {
     const userId = manualForm.userId;
+    if (userId !== getId(quote?.user)) {
+      setManualError("The request owner changed. Close and reopen the invoice form.");
+      return;
+    }
     if (!userId) {
       setManualError("Select a client.");
       return;
@@ -1311,7 +1275,7 @@ export default function AdminRequestDetailsPage() {
     <div className="space-y-4 pb-24 md:pb-0">
       <CreateManualInvoiceModal
         open={showManualModal}
-        users={manualUserOptions}
+        selectedClient={quote.user}
         form={manualForm}
         items={manualItems}
         onClose={closeManualModal}
