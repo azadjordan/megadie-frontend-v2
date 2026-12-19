@@ -20,6 +20,8 @@ import AdminOrderList from "../../components/admin/AdminOrderList";
 import DeleteOrderPreviewModal from "../../components/admin/DeleteOrderPreviewModal";
 import { copyTextToClipboard } from "../../utils/clipboard";
 import {
+  buildCourierShareText,
+  canCopySavedCourierMessage,
   getCourierDeliveryProfile,
   getCourierMissingFields,
   hasCourierProfileChanges,
@@ -28,10 +30,12 @@ import { buildAdminOrderShareText } from "../../utils/orderShare";
 import { buildWorkerOrderShareText, getWorkerProblems } from "../../utils/orderWorkerShare";
 import {
   ADMIN_ORDER_ACTION_IDS,
+  canCopyCourierFromList,
 } from "../../utils/adminOrderActions";
 import { buildPaymentDefaults } from "../../utils/paymentFormDefaults";
 import {
   useDeleteOrderByAdminMutation,
+  useLazyGetOrderByIdQuery,
   useGetOrdersAdminQuery,
   useGetOrdersWorkSummaryQuery,
   useLazyGetOrderFulfillmentSheetQuery,
@@ -186,6 +190,7 @@ export default function AdminOrdersPage() {
   const deletingOrder = useRef(false);
   const [courierTarget, setCourierTarget] = useState(null);
   const [deliveryOrderId, setDeliveryOrderId] = useState(null);
+  const [deliverySection, setDeliverySection] = useState('');
   const [evidenceOrderId, setEvidenceOrderId] = useState(null);
   const pickupLink = searchParams.get('pickup');
   const openDeliveryId = deliveryOrderId || (/^[0-9a-f]{24}$/i.test(pickupLink || '') ? pickupLink : null);
@@ -247,6 +252,7 @@ export default function AdminOrdersPage() {
     useDeleteOrderByAdminMutation();
   const [getOrderDeletePreview] = useLazyGetOrderDeletePreviewQuery();
   const [getWorkerSheet] = useLazyGetOrderFulfillmentSheetQuery();
+  const [getOrderDetails] = useLazyGetOrderByIdQuery();
   const [updateOrderStatus, { isLoading: isUpdatingStatus }] =
     useUpdateOrderByAdminMutation();
 
@@ -352,6 +358,31 @@ export default function AdminOrdersPage() {
     }
   }
 
+  async function onCopyCourier(order) {
+    if (!order?._id || workerLoadingId || copyId || deliveryLock.current) return;
+    deliveryLock.current = true;
+    setCopyId(order._id);
+    try {
+      const { data: latest } = await getOrderDetails(order._id, false).unwrap();
+      if (!latest || !canCopyCourierFromList(latest)) {
+        toast.error('Delivery changed. Refresh the order to review its current delivery options.');
+        return;
+      }
+      if (!canCopySavedCourierMessage(latest)) {
+        setDeliverySection('message');
+        setDeliveryOrderId(order._id);
+        return;
+      }
+      await copyTextToClipboard(buildCourierShareText(latest));
+      toast.success('Courier message copied.');
+    } catch (err) {
+      toast.error(friendlyApiError(err, 'Could not copy the courier message. Try again.'));
+    } finally {
+      deliveryLock.current = false;
+      setCopyId(null);
+    }
+  }
+
   function openPrepareOrder(order) { setPackingTarget(order); }
 
   async function openLegacyPrepareOrder(order) {
@@ -371,6 +402,7 @@ export default function AdminOrdersPage() {
 
   function closeDelivery() {
     setDeliveryOrderId(null);
+    setDeliverySection('');
     if (pickupLink) {
       const params = new URLSearchParams(searchParams);
       params.delete('pickup');
@@ -784,6 +816,7 @@ export default function AdminOrdersPage() {
       case 'delivery': setDeliveryOrderId(order._id); break;
       case ADMIN_ORDER_ACTION_IDS.PHOTOS_NOTES: setEvidenceOrderId(order._id); break;
       case 'copy-summary': onCopy(order); break;
+      case ADMIN_ORDER_ACTION_IDS.COPY_COURIER: onCopyCourier(order); break;
       case 'delete-order': onDelete(order); break;
       case 'pdf': onInvoicePdf(order); break;
       case 'add-payment': openAddPayment(order); break;
@@ -847,7 +880,7 @@ export default function AdminOrdersPage() {
         formError={createFormError}
       />
 
-      {openDeliveryId && <AdminDeliveryDialog key={openDeliveryId} orderId={openDeliveryId} onClose={closeDelivery} />}
+      {openDeliveryId && <AdminDeliveryDialog key={openDeliveryId} orderId={openDeliveryId} initialSection={deliverySection} onClose={closeDelivery} />}
       {evidenceOrderId && <OrderEvidenceDialog orderId={evidenceOrderId} onClose={() => setEvidenceOrderId(null)} />}
       {work === 'returns' && <details className="rounded-xl border border-slate-200 bg-white p-4">
         <summary className="cursor-pointer font-semibold">Return history</summary><div className="mt-3"><StockReturnHistory admin /></div>

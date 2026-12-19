@@ -25,7 +25,7 @@ export const ADMIN_ORDER_ACTION_IDS = Object.freeze({
   OPEN_ORDER: "open-order",
   PHOTOS_NOTES: 'photos-notes',
   SEND_WORKER: 'send-worker', VIEW_PACKING: 'view-packing', REVIEW_HELP: 'review-help',
-  ASSIGNMENT: 'assignment', DELIVERY_DETAILS: 'delivery-details', COPY_SUMMARY: 'copy-summary',
+  ASSIGNMENT: 'assignment', DELIVERY_DETAILS: 'delivery-details', COPY_SUMMARY: 'copy-summary', COPY_COURIER: 'copy-courier',
   LEGACY_PACKING: 'legacy-packing', REVIEW_REPORTS: 'review-reports', DELETE_ORDER: 'delete-order', PDF: 'pdf',
 });
 
@@ -38,7 +38,7 @@ export const ADMIN_ORDER_ACTION_LABELS = Object.freeze({
   'photos-notes': 'Photos & notes',
   'send-worker': 'Assign packing', 'view-packing': 'View packing', 'review-help': 'Review issue',
   assignment: 'Packing worker', 'delivery-details': 'Delivery / courier details',
-  'copy-summary': 'Copy order summary', 'legacy-packing': 'Manual packing message',
+  'copy-summary': 'Copy order summary', 'copy-courier': 'Copy courier message', 'legacy-packing': 'Manual packing message',
   'review-reports': 'Review stock reports', 'delete-order': 'Delete order', pdf: 'View invoice PDF',
 });
 
@@ -53,6 +53,17 @@ export function canChangeDeliveryMethod(order) {
   ));
   return order.status === 'Shipping' && !hasDriver && !isOrderStockFinalized(order) &&
     (!order.deliveryMovement?.departedAt || Boolean(order.deliveryMovement.slotsReturnedAt));
+}
+
+export function canShareCourierMessage(order) {
+  const plan = order.courierPickup?.plan ?? order.pickupPlan;
+  const pickup = order.courierPickup?.state ?? order.courierPickupState;
+  return plan === 'courier' || ['booked', 'review_booking', 'needs_pickup'].includes(pickup) || !order.deliveryWorker;
+}
+
+export function canCopyCourierFromList(order) {
+  return ['Processing', 'Shipping'].includes(order.status) && !isOrderStockFinalized(order) &&
+    !order.stockReturn?.task && canShareCourierMessage(order);
 }
 
 export function getAdminDeliveryAction(order) {
@@ -312,6 +323,7 @@ export function getAdminOrderActionState(order, now = Date.now()) {
   if (order.hasWorkerWork === true) secondary.push(buildAction(ADMIN_ORDER_ACTION_IDS.PHOTOS_NOTES));
   if (order.courierPickupState !== 'review_plan' && canChangeDeliveryMethod(order)) secondary.push(buildAction('delivery-method'));
   secondary.push(buildAction('delivery-details'), buildAction('copy-summary'));
+  if (canCopyCourierFromList(order)) secondary.push(buildAction(ADMIN_ORDER_ACTION_IDS.COPY_COURIER));
   if (active && !inDelivery && !published) secondary.push(buildAction('legacy-packing'));
   if (!billing.hasInvoice && canCreateOrderInvoice(order, false)) secondary.push(buildAction('create-invoice'));
   const deliveryActions = getOrderDeliveryActions(order);

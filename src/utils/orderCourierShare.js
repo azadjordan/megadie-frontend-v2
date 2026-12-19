@@ -79,6 +79,9 @@ export const getCourierMissingFields = (profile = {}) => {
   return missing;
 };
 
+export const canCopySavedCourierMessage = (order) =>
+  Boolean(order?.resolvedDelivery?.savedToOrder) && getCourierMissingFields(order.resolvedDelivery.details).length === 0;
+
 export const buildCourierShareText = (
   order,
   { pickupConfig = courierPickupConfig, deliveryProfile } = {}

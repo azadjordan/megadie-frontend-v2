@@ -26,6 +26,7 @@ const icons = {
   'delivery-details': FiMapPin,
   'delivery-method': FiTruck,
   'copy-summary': FiCopy,
+  'copy-courier': FiCopy,
   'legacy-packing': FiMessageSquare,
   'review-reports': FiClipboard,
   'delete-order': FiTrash2,

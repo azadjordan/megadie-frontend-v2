@@ -10,9 +10,9 @@ import DeliveryMethodForm from './DeliveryMethodForm';
 import OrderEvidence, { OrderEvidenceButton } from './OrderEvidence';
 import { DeliveryHistory, DeliveryMovementForm } from './DeliveryMovementModal';
 import { useGetOrderByIdQuery, useGetOrderMovementQuery, useUpdateCourierPickupMutation, useUpdateOrderMovementMutation } from '../../features/orders/ordersApiSlice';
-import { adminDeliveryLabels, canChangeDeliveryMethod, getAdminDeliveryAction } from '../../utils/adminOrderActions';
+import { adminDeliveryLabels, canChangeDeliveryMethod, canShareCourierMessage, getAdminDeliveryAction } from '../../utils/adminOrderActions';
 import { copyTextToClipboard } from '../../utils/clipboard';
-import { buildCourierShareText, getCourierMissingFields } from '../../utils/orderCourierShare';
+import { buildCourierShareText, canCopySavedCourierMessage, getCourierMissingFields } from '../../utils/orderCourierShare';
 import { packingPrimary, packingSecondary } from '../../utils/packing';
 
 const taskSections = {
@@ -32,8 +32,8 @@ const pickupMessages = {
   keep: 'Courier booking reconfirmed.', clear: 'Courier booking cleared.',
 };
 
-export default function AdminDeliveryDialog({ orderId, onClose }) {
-  const [selection, setSelection] = useState('');
+export default function AdminDeliveryDialog({ orderId, onClose, initialSection = '' }) {
+  const [selection, setSelection] = useState(initialSection);
   const [assignReturn, setAssignReturn] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
   const [detailsDirty, setDetailsDirty] = useState(false);
@@ -59,7 +59,7 @@ export default function AdminDeliveryDialog({ orderId, onClose }) {
     (!order.packingSentAt || order.packedAt);
   const hasBooking = ['booked', 'review_booking', 'needs_pickup'].includes(pickup?.state);
   const canCorrect = !order?.stockFinalizedAt && (out || order?.status === 'Delivered');
-  const canShare = pickup?.plan === 'courier' || hasBooking || !order?.deliveryWorker;
+  const canShare = order && canShareCourierMessage(order);
   const sameRevision = !pickup || !view || pickup.version === view.version;
   const options = order ? [
     'details', ...(canShare ? ['message'] : []), ...(canChangeDeliveryMethod(order) ? ['method'] : []),
@@ -109,7 +109,7 @@ export default function AdminDeliveryDialog({ orderId, onClose }) {
   }
 
   const missing = order ? getCourierMissingFields(order.resolvedDelivery?.details).length > 0 : false;
-  const needsDetails = missing || !order?.resolvedDelivery?.savedToOrder;
+  const needsDetails = !canCopySavedCourierMessage(order);
 
   async function copyCourierMessage() {
     if (needsDetails) { goTo('message'); return; }

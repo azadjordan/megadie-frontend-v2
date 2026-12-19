@@ -56,6 +56,18 @@ test('packing and delivery are independent, retaining invoice and delivery actio
   }
 });
 
+test('courier message is available from the list before packing finishes and after booking', () => {
+  const canCopy = order => state(order).secondaryActions.some(action => action.id === 'copy-courier');
+  for (const invoice of [undefined, paid, unpaid]) {
+    assert.equal(canCopy({ ...packed, pickupPlan: 'courier', packedAt: null, invoice }), true);
+    assert.equal(canCopy({ ...packed, pickupPlan: 'courier', invoice }), true);
+    assert.equal(canCopy({ ...packed, pickupPlan: 'courier', courierPickupState: 'booked', invoice }), true);
+  }
+  assert.equal(canCopy({ ...packed, deliveryWorker: 'worker', pickupPlan: 'company' }), false);
+  assert.equal(canCopy({ ...packed, stockReturn: { task: 'return' }, pickupPlan: 'courier' }), false);
+  assert.equal(canCopy({ ...packed, status: 'Cancelled', pickupPlan: 'courier' }), false);
+});
+
 test('an unpaid finished order keeps finished parts green and one payment action', () => {
   const result = state({ ...delivered, invoice: unpaid });
   for (const name of ['preparation', 'delivery', 'stock']) assert.equal(result[name].tone, 'complete');

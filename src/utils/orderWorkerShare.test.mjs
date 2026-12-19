@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildWorkerOrderShareText } from "./orderWorkerShare.js";
-import { buildCourierShareText, getCourierMissingFields, hasCourierProfileChanges } from "./orderCourierShare.js";
+import { buildCourierShareText, canCopySavedCourierMessage, getCourierMissingFields, hasCourierProfileChanges } from "./orderCourierShare.js";
 
 const white = "RIB|GRO|1-IN|WHITE|029|A+|100YD-ROLL";
 const cream = "RIB|GRO|1-IN|CREAM|815|A+|100YD-ROLL";
@@ -141,6 +141,13 @@ test("delivery form recognizes contact, address/map completeness and notes-only 
   assert.equal(getCourierMissingFields({ phoneNumber: "123", googleMapsUrl: "https://maps.example" })[0].key, "contactName");
   assert.ok(hasCourierProfileChanges(details, { ...details, notes: "New hours" }));
   assert.equal(hasCourierProfileChanges(details, { ...details, address: "  Alain Sinaiyah  " }), false);
+});
+
+test("direct courier copying requires a complete saved destination", () => {
+  assert.equal(canCopySavedCourierMessage({ resolvedDelivery: { savedToOrder: true, details } }), true);
+  assert.equal(canCopySavedCourierMessage({ resolvedDelivery: { savedToOrder: false, details } }), false);
+  assert.equal(canCopySavedCourierMessage({ resolvedDelivery: { savedToOrder: true, details: { ...details, phoneNumber: '' } } }), false);
+  assert.equal(canCopySavedCourierMessage({ deliveryDetails: details }), false);
 });
 
 
