@@ -286,10 +286,10 @@ export default function CourierDetailsModal({
                 <div className="sm:col-span-2">
                   <DeliveryField
                     id="courier-notes"
-                    label="Delivery notes"
+                    label="Internal delivery notes"
                     value={form.notes}
                     onChange={(value) => onFieldChange("notes", value)}
-                    placeholder="Optional notes for courier"
+                    placeholder="Optional notes for the Megadie team"
                     multiline
                   />
                 </div>
@@ -300,8 +300,9 @@ export default function CourierDetailsModal({
             {!worker && showCourierTools && (
             <section className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
               <div className="flex items-center justify-between gap-3">
-                <div className="text-sm font-semibold text-slate-900">
-                  Courier instructions
+                <div>
+                  <div className="text-sm font-semibold text-slate-900">Courier instructions</div>
+                  <p className="mt-1 text-xs text-slate-500">Included in the copied courier message.</p>
                 </div>
                 <button
                   type="button"

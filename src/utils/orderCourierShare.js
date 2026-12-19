@@ -129,13 +129,11 @@ export const buildCourierShareText = (
   if (delivery.googleMapsUrl) {
     lines.push(delivery.googleMapsUrl);
   }
-  if (delivery.notes) {
-    lines.push(`📝 ${delivery.notes}`);
-  }
   lines.push("");
   lines.push("_ORDER_");
   lines.push(`# ${orderNumber}`);
   lines.push(`💰 Order total: ${money(total)}`);
+  // Only instructions written for the courier belong in the shared message.
   if (pickup.courierNotes.length) {
     lines.push("");
     lines.push("_NOTES_");

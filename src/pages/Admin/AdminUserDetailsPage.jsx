@@ -827,13 +827,15 @@ export default function AdminUserDetailsPage() {
               </div>
 
               <div className="md:col-span-2">
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Delivery notes
+                <label htmlFor="default-delivery-notes" className="mb-1 block text-xs font-semibold text-slate-600">
+                  Internal delivery notes
                 </label>
                 <textarea
+                  id="default-delivery-notes"
                   value={deliveryNotes}
                   onChange={(e) => setDeliveryNotes(e.target.value)}
                   rows={3}
+                  placeholder="Optional notes for the Megadie team"
                   className="w-full resize-none rounded-xl bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
                 />
               </div>

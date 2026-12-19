@@ -132,8 +132,28 @@ test("Courier uses the same explicit destination and preserves its external pick
   assert.match(text, /Customer destination/);
   assert.match(text, /Order total:/);
   assert.match(text, /_PICKUP_/);
-  assert.doesNotMatch(text, /Wrong live|WRONG live/);
+  assert.doesNotMatch(text, /Wrong live|WRONG live|PRIVATE-DELIVERY-NOTES/);
   assert.doesNotMatch(buildCourierShareText({ ...order, resolvedDelivery: { details: {} } }), /WRONG live/);
+});
+
+test("Courier messages share explicit courier instructions and keep saved delivery notes internal", () => {
+  const order = {
+    orderNumber: sheet.orderNumber,
+    user: { adminNote: 'PRIVATE-CLIENT-NOTE', deliveryNotes: 'PRIVATE-CLIENT-DEFAULT' },
+    adminToAdminNote: 'PRIVATE-ORDER-NOTE',
+    deliveryDetails: details,
+    orderItems: [{ qty: 2, unitPrice: 10 }],
+  };
+  const direct = buildCourierShareText(order);
+  assert.doesNotMatch(direct, /PRIVATE-(?:DELIVERY-NOTES|CLIENT-NOTE|CLIENT-DEFAULT|ORDER-NOTE)/);
+  assert.match(direct, /within the client's operating hours/);
+  const preview = buildCourierShareText(order, {
+    deliveryProfile: { ...details, notes: 'PRIVATE-EDITED-NOTE' },
+    pickupConfig: { storeName: 'Megadie', courierNotes: ['Call the recipient on arrival.'] },
+  });
+  assert.doesNotMatch(preview, /PRIVATE-EDITED-NOTE/);
+  assert.match(preview, /Call the recipient on arrival\./);
+  assert.equal(order.deliveryDetails.notes, 'PRIVATE-DELIVERY-NOTES');
 });
 
 test("delivery form recognizes contact, address/map completeness and notes-only edits", () => {
