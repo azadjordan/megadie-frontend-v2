@@ -63,6 +63,7 @@ function ClientOptions({ id, value, role, approvalStatus, clearLabel, onSelect, 
   }
 
   function handleSearchKey(event) {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter") {
       event.preventDefault();
       if (active) onSelect(active);
@@ -246,7 +247,16 @@ export default function AdminClientPicker({
         }}
         className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-left text-sm text-slate-900 ring-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${invalid ? "ring-rose-300" : "ring-slate-200"}`}
       >
-        <span className="truncate">{visibleLabel}</span>
+        <span className="min-w-0">
+          {client?.name && client?.email ? (
+            <>
+              <span className="block break-words">{client.name}</span>
+              <span className="block break-all text-xs text-slate-500">{client.email}</span>
+            </>
+          ) : (
+            <span className="block break-words">{visibleLabel}</span>
+          )}
+        </span>
         <FiChevronDown aria-hidden="true" className="shrink-0 text-slate-400" />
       </button>
       {expanded && <ClientOptions id={id} value={selectedId} role={role} approvalStatus={approvalStatus} clearLabel={clearLabel} onSelect={selectClient} selectedLookup={lookup} />}

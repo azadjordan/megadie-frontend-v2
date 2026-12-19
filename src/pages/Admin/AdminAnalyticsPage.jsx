@@ -945,8 +945,8 @@ export default function AdminAnalyticsPage() {
     { skip: !rangeIsValid }
   );
   const {
-    data: customerData,
-    isLoading: isCustomersLoading,
+    currentData: customerData,
+    isFetching: isCustomersFetching,
     isError: isCustomersError,
     error: customersError,
   } = useGetAnalyticsCustomersQuery(
@@ -954,8 +954,8 @@ export default function AdminAnalyticsPage() {
     { skip: !rangeIsValid }
   );
   const {
-    data: skuData,
-    isLoading: isSkusLoading,
+    currentData: skuData,
+    isFetching: isSkusFetching,
     isError: isSkusError,
     error: skusError,
   } = useGetAnalyticsSkusQuery(
@@ -963,8 +963,8 @@ export default function AdminAnalyticsPage() {
     { skip: !rangeIsValid }
   );
   const {
-    data: charityData,
-    isLoading: isCharityLoading,
+    currentData: charityData,
+    isFetching: isCharityFetching,
     isError: isCharityError,
     error: charityError,
   } = useGetAnalyticsCharityQuery(
@@ -973,6 +973,9 @@ export default function AdminAnalyticsPage() {
   );
 
   const overviewIsLoading = isLoading || (isFetching && !data);
+  const isCustomersLoading = isCustomersFetching && !customerData;
+  const isSkusLoading = isSkusFetching && !skuData;
+  const isCharityLoading = isCharityFetching && !charityData;
   const metrics = useMemo(() => data?.metrics || {}, [data?.metrics]);
   const range = data?.range || {};
   const comparison = range?.comparison || {};
@@ -990,6 +993,8 @@ export default function AdminAnalyticsPage() {
   const selectedRangeLabel = `${formatDateLabel(from)} to ${formatDateLabel(to)}`;
   const selectedCustomerLabel = selectedCustomer
     ? getCustomerLabel(selectedCustomer)
+    : customerId
+    ? overviewIsLoading ? "Loading customer..." : "Customer unavailable"
     : "All Customers";
   const customerPerformanceTitle = selectedCustomer
     ? "Selected Customer Performance"
@@ -1326,13 +1331,13 @@ export default function AdminAnalyticsPage() {
                   period.
                 </div>
               </div>
-              {isCharityLoading ? (
-                <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">
-                  Loading...
-                </div>
-              ) : null}
             </div>
-            {isCharityError ? (
+            {isCharityLoading ? (
+              <div role="status" className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+                <Loader />
+                <span className="sr-only">Loading...</span>
+              </div>
+            ) : isCharityError ? (
               <div className="rounded-2xl bg-white p-6 ring-1 ring-slate-200">
                 <ErrorMessage error={charityError} />
               </div>
@@ -1375,13 +1380,13 @@ export default function AdminAnalyticsPage() {
                   {customerPerformanceDescription}
                 </div>
               </div>
-              {isCustomersLoading ? (
-                <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">
-                  Loading...
-                </div>
-              ) : null}
             </div>
-            {isCustomersError ? (
+            {isCustomersLoading ? (
+              <div role="status" className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+                <Loader />
+                <span className="sr-only">Loading...</span>
+              </div>
+            ) : isCustomersError ? (
               <div className="rounded-2xl bg-white p-6 ring-1 ring-slate-200">
                 <ErrorMessage error={customersError} />
               </div>
@@ -1404,13 +1409,13 @@ export default function AdminAnalyticsPage() {
                   created date and current customer scope.
                 </div>
               </div>
-              {isSkusLoading ? (
-                <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">
-                  Loading...
-                </div>
-              ) : null}
             </div>
-            {isSkusError ? (
+            {isSkusLoading ? (
+              <div role="status" className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+                <Loader />
+                <span className="sr-only">Loading...</span>
+              </div>
+            ) : isSkusError ? (
               <div className="rounded-2xl bg-white p-6 ring-1 ring-slate-200">
                 <ErrorMessage error={skusError} />
               </div>

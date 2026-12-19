@@ -186,8 +186,8 @@ export default function AdminPaymentsPage() {
   const isDebouncing = trimmedSearch !== debouncedSearch;
 
   const {
-    data,
-    isLoading,
+    currentData: data,
+    isLoading: isInitialLoading,
     isFetching,
     isError,
     error,
@@ -204,6 +204,7 @@ export default function AdminPaymentsPage() {
     useDeletePaymentByAdminMutation();
   const [deletingId, setDeletingId] = useState(null);
 
+  const isLoading = isInitialLoading || (isFetching && !data);
   const rows = useMemo(() => data?.data || data?.items || [], [data]);
   const total = data?.pagination?.total ?? data?.total ?? rows.length;
 
@@ -413,11 +414,17 @@ export default function AdminPaymentsPage() {
       <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <div>
-            Showing{" "}
-            <span className="font-semibold text-slate-900">{rows.length}</span> of{" "}
-            <span className="font-semibold text-slate-900">{total}</span> items
-            {isDebouncing ? <span className="ml-2">(Searching...)</span> : null}
-            {isFetching ? <span className="ml-2">(Updating)</span> : null}
+            {isLoading ? (
+              <span role="status">Loading payments...</span>
+            ) : (
+              <>
+                Showing{" "}
+                <span className="font-semibold text-slate-900">{rows.length}</span> of{" "}
+                <span className="font-semibold text-slate-900">{total}</span> items
+                {isDebouncing ? <span className="ml-2">(Searching...)</span> : null}
+                {isFetching ? <span className="ml-2">(Updating)</span> : null}
+              </>
+            )}
           </div>
 
           {pagination ? (
