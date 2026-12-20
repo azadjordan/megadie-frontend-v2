@@ -5,9 +5,10 @@ import WorkerBackLink from './WorkerBackLink';
 import PackingDialog from './PackingDialog';
 import OrderEvidence from '../admin/OrderEvidence';
 import { useGetWorkerWorkQuery } from '../../features/packing/workApiSlice';
-import { packingCartonReference, packingQuantity, packingSecondary } from '../../utils/packing';
+import { packingCartonReference, packingSecondary } from '../../utils/packing';
+import RecordedContents from './RecordedContents';
 
-const workerPeriods = [['today', 'Today'], ['yesterday', 'Yesterday'], ['dayBeforeYesterday', 'Day before yesterday']];
+const workerPeriods = [['today', 'Today'], ['yesterday', 'Yesterday'], ['dayBeforeYesterday', 'Day before yesterday'], ['packedReview', 'Packed orders']];
 const adminPeriods = [['today', 'Today'], ['yesterday', 'Yesterday'], ['last7', 'Last 7 days']];
 const formatDate = value => new Date(value).toLocaleString(undefined, { timeZone: 'Asia/Dubai', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const evidenceLabels = { photos: 'Photo saved', unavailable: 'No photo', expired: 'Photo expired' };
@@ -26,20 +27,21 @@ function useWorkClock(deadline) {
   return now;
 }
 
-export function WorkCard({ card, onEvidence }) {
+export function WorkCard({ card, onEvidence, showPickedByDefault = false }) {
   const latest = card.work[0];
   const units = card.totalUnits ?? card.items.reduce((sum, item) => sum + item.qty, 0);
   return <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <div className="flex flex-wrap gap-2">{card.work.map((work, i) => <span key={work.type + i} className={'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold ' + (!work.active ? 'bg-slate-100 text-slate-500' : work.type === 'delivered' ? 'bg-emerald-50 text-emerald-800' : 'bg-blue-50 text-blue-800')}>{work.type === 'delivered' ? <FiTruck aria-hidden="true" /> : <FiBox aria-hidden="true" />}{work.type === 'delivered' ? 'Delivered' : 'Packed'}{!work.active && (work.voidReason === 'delivery_corrected' ? ' · corrected, not counted' : ' · reopened, not counted')}</span>)}</div>
     <h3 className="mt-3 break-words text-xl font-semibold text-slate-900">{card.customerName || 'Carton ' + packingCartonReference(card)}</h3>
     {card.customerName && <p className="mt-1 break-words text-xs text-slate-500">Carton {packingCartonReference(card)}</p>}
+    {card.reviewStatus && <p className="mt-2 text-sm font-medium text-slate-600">{card.reviewStatus === 'awaiting-delivery' ? 'Awaiting delivery' : 'Delivery complete'}</p>}
     <ul className="mt-3 space-y-1 text-sm text-slate-600">{card.work.map((work, i) => <li key={i}>{work.type === 'delivered' ? 'Delivered' : 'Packed'} · {formatDate(work.completedAt)}
       {evidenceLabels[work.evidenceMode] && <span> · {evidenceLabels[work.evidenceMode]}</span>}
     </li>)}</ul>
     {onEvidence && <button type="button" className={packingSecondary + ' mt-3'} onClick={() => onEvidence({ orderId: card.orderId })}>View photos &amp; notes</button>}
-    <details className="mt-4 border-t border-slate-100 pt-2"><summary className="min-h-11 cursor-pointer content-center text-sm font-semibold text-indigo-700">View items · {card.totalItems ?? card.items.length} {(card.totalItems ?? card.items.length) === 1 ? 'item' : 'items'} · {units} {units === 1 ? 'unit' : 'units'}</summary>
+    <details open={showPickedByDefault && Array.isArray(card.pickedFrom) || undefined} className="mt-4 border-t border-slate-100 pt-2"><summary className="min-h-11 cursor-pointer content-center text-sm font-semibold text-indigo-700">{Array.isArray(card.pickedFrom) ? 'View items & picked slots' : 'View items'} · {card.totalItems ?? card.items.length} {(card.totalItems ?? card.items.length) === 1 ? 'item' : 'items'} · {units} {units === 1 ? 'unit' : 'units'}</summary>
       {card.work.length > 1 && <p className="mb-2 text-xs text-slate-500">Contents recorded when last {latest.type}.</p>}
-      <ul className="divide-y divide-slate-100">{card.items.map((item, i) => <li key={item.sku + i} className="flex items-start justify-between gap-3 py-3 text-sm"><div className="min-w-0 break-words"><p className="font-medium text-slate-900">{item.name || item.sku}</p><p className="mt-1 break-all text-xs text-slate-500">{item.sku}</p></div><span className="max-w-[45%] break-words text-right font-semibold tabular-nums">{packingQuantity(item.qty, item.unit)}</span></li>)}</ul>
+      <RecordedContents items={card.items} pickedFrom={card.pickedFrom} />
     </details>
   </article>;
 }
@@ -55,7 +57,7 @@ export function CompletedWorkSummary({ task, refetch, packingFinished = false })
     {expired ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">This order activity is outside your three-day history. Contact an admin if you need help.</p> : <>
       {packingFinished && <p role="status" className="flex items-start gap-2 text-sm font-semibold text-emerald-800"><FiCheckCircle aria-hidden="true" className="mt-0.5 shrink-0" />Packing complete. Your work on this order is finished.</p>}
       <p className="text-sm text-slate-500">Contact an admin about any corrections.</p>
-      <WorkCard card={refreshPrivacy ? { ...task, customerName: undefined, label: undefined } : task} />
+      <WorkCard card={refreshPrivacy ? { ...task, customerName: undefined, label: undefined } : task} showPickedByDefault={packingFinished} />
       {packingFinished && <Link to="/packing?tab=recent" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-indigo-700">View recent orders<FiArrowRight aria-hidden="true" /></Link>}
     </>}
     {refetch && <button type="button" onClick={refetch} className={packingSecondary}><FiRefreshCw aria-hidden="true" />Refresh</button>}
@@ -78,6 +80,7 @@ export default function RecentWork({ workerId }) {
   const data = !denied && !stale ? response : null;
   useEffect(() => { if (stale) refetch(); }, [stale, refetch]);
   const historyLabel = workerId ? 'work history' : 'packing and delivery history';
+  const packedReview = !workerId && period === 'packedReview';
   function choose(value) { setPeriod(value); setRange(null); setPage(1); }
   return <section className="space-y-5" aria-label={workerId ? 'Worker work report' : 'Packing and deliveries'}>
     <div><h2 className="flex items-center gap-2 text-xl font-semibold"><FiClock aria-hidden="true" />{workerId ? 'Work report' : 'Packing and deliveries'}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{workerId ? 'Company work records for this account. Corrected completions are excluded from totals. Delivery totals support review; they do not record petrol payments.' : 'Today and the previous two days · Dubai time'}</p></div>
@@ -92,10 +95,11 @@ export default function RecentWork({ workerId }) {
         className="mt-1 block min-h-11 rounded-xl border border-slate-300 px-3 text-base" /></label>
       <button type="submit" className={packingSecondary} disabled={!orderNumber.trim()}>Find photos &amp; notes</button>
     </form>}
-    {data && <div className="grid grid-cols-2 gap-3"><div className="rounded-2xl border border-blue-100 bg-blue-50 p-4"><p className="flex items-center gap-2 text-sm text-blue-800"><FiBox aria-hidden="true" />Packed</p><p className="mt-1 text-3xl font-semibold tabular-nums text-blue-950">{data.counts.packed}</p></div><div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="flex items-center gap-2 text-sm text-emerald-800"><FiTruck aria-hidden="true" />Delivered</p><p className="mt-1 text-3xl font-semibold tabular-nums text-emerald-950">{data.counts.delivered}</p></div></div>}
+    {packedReview && <p className="text-sm text-slate-500">Review orders you packed that are waiting for delivery or were delivered in the last three days.</p>}
+    {data && !packedReview && <div className="grid grid-cols-2 gap-3"><div className="rounded-2xl border border-blue-100 bg-blue-50 p-4"><p className="flex items-center gap-2 text-sm text-blue-800"><FiBox aria-hidden="true" />Packed</p><p className="mt-1 text-3xl font-semibold tabular-nums text-blue-950">{data.counts.packed}</p></div><div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><p className="flex items-center gap-2 text-sm text-emerald-800"><FiTruck aria-hidden="true" />Delivered</p><p className="mt-1 text-3xl font-semibold tabular-nums text-emerald-950">{data.counts.delivered}</p></div></div>}
     {query.isError && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">{denied ? 'This history is no longer available to this account.' : query.error?.data?.message || 'Could not refresh ' + historyLabel + '. Reconnect and try again.'}</p>}
     {!data ? <p role="status" className="text-sm text-slate-500">{stale ? 'A new day has started. Refresh to see the latest activity.' : query.isError ? 'History unavailable.' : 'Loading ' + historyLabel + '…'}</p>
-      : !data.data.length ? <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">{workerId ? 'No completed work in this period.' : 'No packing or deliveries recorded for this day.'}</p>
+      : !data.data.length ? <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">{packedReview ? 'No packed orders to review.' : workerId ? 'No completed work in this period.' : 'No packing or deliveries recorded for this day.'}</p>
         : <><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{data.data.map(card => <WorkCard key={card.orderId} card={card} onEvidence={workerId ? setEvidenceTarget : undefined} />)}</div>{data.pagination.total > 12 && <nav aria-label={historyLabel + ' pages'} className="flex items-center justify-between gap-3"><button type="button" disabled={data.pagination.page <= 1 || query.isFetching} onClick={() => setPage(data.pagination.page - 1)} className={packingSecondary}>Previous</button><span className="text-sm text-slate-500">Page {data.pagination.page}</span><button type="button" disabled={!data.pagination.hasNext || query.isFetching} onClick={() => setPage(data.pagination.page + 1)} className={packingSecondary}>Next</button></nav>}</>}
     {workerId && data?.notice && <p className="text-xs leading-5 text-slate-500">{data.notice}</p>}
     {workerId && evidenceTarget && <PackingDialog title="Photos & notes" onClose={() => setEvidenceTarget(null)} wide>
