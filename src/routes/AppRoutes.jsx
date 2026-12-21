@@ -65,6 +65,8 @@ const AdminInvoiceEditPage = lazy(() =>
   import("../pages/Admin/AdminInvoiceEditPage")
 );
 const AdminFinancePage = lazy(() => import("../pages/Admin/AdminFinancePage"));
+const AdminFinanceLayout = lazy(() => import("../components/layout/AdminFinanceLayout"));
+const AdminClientAccountsPage = lazy(() => import("../pages/Admin/AdminClientAccountsPage"));
 const AdminPaymentsPage = lazy(() => import("../pages/Admin/AdminPaymentsPage"));
 const AdminUsersPage = lazy(() => import("../pages/Admin/AdminUsersPage"));
 const AdminUserDetailsPage = lazy(() =>
@@ -239,10 +241,13 @@ export default function AppRoutes() {
           <Route path="orders/:id" element={<AdminOrderDetailsPage />} />
           <Route path="returns/:id" element={<StockReturnPage admin />} />
           <Route path="orders/:id/packing" element={<AdminPackingPage />} />
-          <Route path="invoices" element={<AdminInvoicesPage />} />
-          <Route path="finance" element={<AdminFinancePage />} />
-          <Route path="invoices/:id/edit" element={<AdminInvoiceEditPage />} />
-          <Route path="payments" element={<AdminPaymentsPage />} />
+          <Route element={<AdminFinanceLayout />}>
+            <Route path="finance" element={<AdminFinancePage />} />
+            <Route path="finance/clients" element={<AdminClientAccountsPage />} />
+            <Route path="invoices" element={<AdminInvoicesPage />} />
+            <Route path="invoices/:id/edit" element={<AdminInvoiceEditPage />} />
+            <Route path="payments" element={<AdminPaymentsPage />} />
+          </Route>
           <Route path="users" element={<AdminUsersPage />} />
           <Route path="users/:id/edit" element={<AdminUserDetailsPage />} />
           <Route

@@ -7,6 +7,7 @@ import { returnField } from '../../components/admin/StockReturnAssignment';
 import { useGetPackingWorkersQuery } from '../../features/packing/packingApiSlice';
 import { useChangeStockReturnMutation, useGetReturnSlotsQuery, useGetStockReturnQuery } from '../../features/packing/stockReturnApiSlice';
 import { packingQuantity, packingSecondary, subscribePackingNetwork, workerPrimary } from '../../utils/packing';
+import useWorkClock from '../../hooks/useWorkClock';
 
 const issueLabels = { full: 'Slot unavailable', missing: 'Quantity missing', damaged: 'Damaged goods' };
 const dispositionLabels = { lost: 'Confirmed lost', damaged: 'Removed from sellable stock', never_picked: 'Verified on its original shelf' };
@@ -17,6 +18,15 @@ const resolutionOptions = {
 };
 const format = (quantity, line) => packingQuantity(quantity, line.unit);
 const quantities = rows => rows.map(row => packingQuantity(row.quantity, row.unit)).join(', ');
+
+function completionDeadline(task) {
+  if (task.expiresAt) return task.expiresAt;
+  // Also hide completed details and expire confirmations against older APIs.
+  const completedAt = Date.parse(task.completedAt);
+  if (!Number.isFinite(completedAt)) return new Date(0).toISOString();
+  const day = 86400000, dubaiOffset = 4 * 3600000;
+  return new Date(Math.floor((completedAt + dubaiOffset) / day) * day - dubaiOffset + 3 * day).toISOString();
+}
 
 function finishBreakdown(lines) {
   const totals = new Map();
@@ -216,10 +226,14 @@ export default function StockReturnPage({ admin = false }) {
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [review, setReview] = useState(false);
+  const [completion, setCompletion] = useState(null);
   const writing = useRef(false);
   const online = useSyncExternalStore(subscribePackingNetwork, () => navigator.onLine, () => true);
   const denied = [401, 403, 404].includes(query.error?.status);
-  const task = denied ? null : query.currentData?.data;
+  const task = denied ? null : (!admin && completion?.taskId === id ? completion.receipt : query.currentData?.data);
+  const workerCompleted = !admin && task?.state === 'completed';
+  const deadline = workerCompleted ? completionDeadline(task) : undefined;
+  const now = useWorkClock(deadline);
   const busy = isLoading || query.isFetching || review || query.isError || !online;
   const active = task?.state === 'active';
   const canEdit = Boolean(active && task.assignee === userId);
@@ -231,7 +245,11 @@ export default function StockReturnPage({ admin = false }) {
     writing.current = true;
     setError('');
     try {
-      await change({ id, orderId: task.orderId, body: { version: task.version, ...update } }).unwrap();
+      const result = await change({ id, orderId: task.orderId, body: { version: task.version, ...update } }).unwrap();
+      if (!admin && update.action === 'finish' && result?.data?.state === 'completed') {
+        const { state, completedAt, expiresAt } = result.data;
+        setCompletion({ taskId: id, receipt: { state, completedAt, expiresAt } });
+      }
       setDialog(null);
       if (update.action === 'resume') navigate(orderPath + '?tab=stock');
       if (update.action === 'withdraw') navigate(orderPath);
@@ -243,6 +261,18 @@ export default function StockReturnPage({ admin = false }) {
 
   async function reload() {
     if (!(await query.refetch()).error) { setReview(false); setError(''); setDialog(null); }
+  }
+
+  if (workerCompleted || (!admin && task?.state === 'withdrawn')) {
+    const expired = !workerCompleted || now >= +new Date(deadline);
+    return <div className="mx-auto max-w-4xl space-y-5 pb-6">
+      <WorkerBackLink to={expired ? undefined : '/packing?tab=recent'} />
+      {expired ? <p role="status">This return is no longer available to your account.</p> :
+        <section className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950" role="status">
+          <h1 className="text-2xl font-semibold">Return completed</h1>
+          <p className="text-sm">Your return was saved successfully. The reserved stock has been released.</p>
+        </section>}
+    </div>;
   }
 
   const term = search.trim().toLowerCase();
@@ -258,8 +288,7 @@ export default function StockReturnPage({ admin = false }) {
   const confirm = dialog && actions[dialog.mode];
 
   return <div className="mx-auto max-w-4xl space-y-5 pb-6">
-    {admin ? <Link className={packingSecondary} to={exit}>Back to returns</Link> : task?.state === 'completed'
-      ? <WorkerBackLink to="/packing?tab=recent" /> : <WorkerBackLink />}
+    {admin ? <Link className={packingSecondary} to={exit}>Back to returns</Link> : <WorkerBackLink />}
     {denied ? <p role="status">This return is no longer available to your account.</p> :
       !task ? feedback || <p role="status">Loading return…</p> : <>
         <header className="space-y-2">

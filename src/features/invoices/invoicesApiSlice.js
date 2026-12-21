@@ -73,6 +73,16 @@ export const invoicesApiSlice = apiSlice.injectEndpoints({
       ],
     }),
 
+    getOutstandingClients: builder.query({
+      query: () => "/invoices/outstanding-clients",
+      keepUnusedDataFor: 30,
+      providesTags: [
+        { type: "Invoice", id: "SUMMARY" },
+        { type: "Invoice", id: "LIST" },
+        { type: "User", id: "LIST" },
+      ],
+    }),
+
     getMyInvoices: builder.query({
       query: ({ page = 1, unpaid = false, limit = 10 } = {}) => {
         const params = new URLSearchParams();
@@ -202,6 +212,7 @@ export const invoicesApiSlice = apiSlice.injectEndpoints({
 export const {
   useGetInvoicesAdminQuery,
   useGetInvoicesAdminSummaryQuery,
+  useGetOutstandingClientsQuery,
   useGetMyInvoicesQuery,
   useGetMyInvoiceSummaryQuery,
   useGetInvoiceByIdQuery,

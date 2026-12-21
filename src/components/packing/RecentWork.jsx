@@ -5,27 +5,14 @@ import WorkerBackLink from './WorkerBackLink';
 import PackingDialog from './PackingDialog';
 import OrderEvidence from '../admin/OrderEvidence';
 import { useGetWorkerWorkQuery } from '../../features/packing/workApiSlice';
-import { packingCartonReference, packingSecondary } from '../../utils/packing';
+import { packingCartonReference, packingSecondary, workerPrimary } from '../../utils/packing';
 import RecordedContents from './RecordedContents';
+import useWorkClock from '../../hooks/useWorkClock';
 
 const workerPeriods = [['today', 'Today'], ['yesterday', 'Yesterday'], ['dayBeforeYesterday', 'Day before yesterday'], ['packedReview', 'Packed orders']];
 const adminPeriods = [['today', 'Today'], ['yesterday', 'Yesterday'], ['last7', 'Last 7 days']];
 const formatDate = value => new Date(value).toLocaleString(undefined, { timeZone: 'Asia/Dubai', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const evidenceLabels = { photos: 'Photo saved', unavailable: 'No photo', expired: 'Photo expired' };
-
-// Clear expired information even if the tab sleeps, loses its connection or a
-// midnight refresh fails. Server authorization remains the source of truth.
-function useWorkClock(deadline) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    const timer = deadline ? setTimeout(tick, Math.max(0, Math.min(2147483647, +new Date(deadline) - Date.now() + 5))) : null;
-    window.addEventListener('focus', tick);
-    document.addEventListener('visibilitychange', tick);
-    return () => { clearTimeout(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick); };
-  }, [deadline]);
-  return now;
-}
 
 export function WorkCard({ card, onEvidence, showPickedByDefault = false }) {
   const latest = card.work[0];
@@ -85,7 +72,11 @@ export default function RecentWork({ workerId }) {
   return <section className="space-y-5" aria-label={workerId ? 'Worker work report' : 'Packing and deliveries'}>
     <div><h2 className="flex items-center gap-2 text-xl font-semibold"><FiClock aria-hidden="true" />{workerId ? 'Work report' : 'Packing and deliveries'}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{workerId ? 'Company work records for this account. Corrected completions are excluded from totals. Delivery totals support review; they do not record petrol payments.' : 'Today and the previous two days · Dubai time'}</p></div>
     {!workerId && data?.monthly && <div aria-label="Monthly delivery total" className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5"><div><p className="flex items-center gap-2 text-sm font-semibold text-slate-700"><FiTruck aria-hidden="true" />Orders delivered this month</p><p className="mt-1 text-xs text-slate-500">{new Date(data.monthly.month + '-01T12:00:00+04:00').toLocaleDateString(undefined, { timeZone: 'Asia/Dubai', month: 'long', year: 'numeric' })}</p></div><strong className="text-3xl font-semibold tabular-nums text-slate-900">{data.monthly.delivered}</strong></div>}
-    <div className="flex flex-wrap items-center gap-2">{(workerId ? adminPeriods : workerPeriods).map(([key, text]) => <button type="button" key={key} aria-pressed={!range && period === key} onClick={() => choose(key)} className={packingSecondary + (!range && period === key ? ' border-indigo-300 bg-indigo-50 text-indigo-800' : '')}>{text}</button>)}<button type="button" onClick={query.refetch} disabled={query.isFetching} aria-label={'Refresh ' + historyLabel} className={packingSecondary}><FiRefreshCw className={query.isFetching ? 'animate-spin' : ''} aria-hidden="true" /></button></div>
+    <div className="flex flex-wrap items-center gap-2">{(workerId ? adminPeriods : workerPeriods).map(([key, text]) => {
+      const selected = !range && period === key;
+      return <button type="button" key={key} aria-pressed={selected} onClick={() => choose(key)}
+        className={selected ? workerPrimary : packingSecondary}>{text}</button>;
+    })}<button type="button" onClick={query.refetch} disabled={query.isFetching} aria-label={'Refresh ' + historyLabel} className={packingSecondary}><FiRefreshCw className={query.isFetching ? 'animate-spin' : ''} aria-hidden="true" /></button></div>
     {workerId && <form onSubmit={event => { event.preventDefault(); setRange(dates); setPage(1); }} className="flex flex-wrap items-end gap-3"><label className="text-sm">From<input type="date" required value={dates.from} onChange={e => setDates({ ...dates, from: e.target.value })} className="mt-1 block rounded-xl border border-slate-300 px-3 py-2" /></label><label className="text-sm">To<input type="date" required value={dates.to} onChange={e => setDates({ ...dates, to: e.target.value })} className="mt-1 block rounded-xl border border-slate-300 px-3 py-2" /></label><button className={packingSecondary}>Apply dates</button></form>}
     {workerId && <form onSubmit={event => {
       event.preventDefault();

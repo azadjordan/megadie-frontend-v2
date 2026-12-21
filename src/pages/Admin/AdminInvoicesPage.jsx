@@ -26,6 +26,7 @@ import {
   useCreateManualInvoiceMutation,
 } from "../../features/invoices/invoicesApiSlice";
 import AdminClientPicker from "../../components/admin/AdminClientPicker";
+import { formatInvoiceMoneyMinor, minorToMajor } from "../../utils/invoiceMoney";
 
 function formatDate(iso) {
   if (!iso) return "";
@@ -56,38 +57,21 @@ function formatDateTime(iso) {
   }
 }
 
-function moneyMinorRounded(amountMinor, currency = "AED", factor = 100) {
+function formatInvoiceAmount(amountMinor, currency, factor) {
   if (typeof amountMinor !== "number" || !Number.isFinite(amountMinor))
     return "";
-
-  const f = typeof factor === "number" && factor > 0 ? factor : 100;
-  const major = amountMinor / f;
-
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 0,
-    }).format(major);
-  } catch {
-    return `${Math.round(major)} ${currency}`;
-  }
+  return formatInvoiceMoneyMinor(amountMinor, currency, factor, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
 }
 
-function numberMinorRounded(amountMinor, factor = 100) {
+function formatInvoiceBalance(amountMinor, factor) {
   if (typeof amountMinor !== "number" || !Number.isFinite(amountMinor))
     return "";
-
-  const f = typeof factor === "number" && factor > 0 ? factor : 100;
-  const major = amountMinor / f;
-
-  try {
-    return new Intl.NumberFormat(undefined, {
-      maximumFractionDigits: 0,
-    }).format(major);
-  } catch {
-    return String(Math.round(major));
-  }
+  return new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: 2,
+  }).format(minorToMajor(amountMinor, factor));
 }
 
 function balanceDueMinor(inv) {
@@ -194,6 +178,7 @@ const PAYMENT_STATUS_FILTER_VALUES = new Set([
   "Paid",
   "PartiallyPaid",
   "Unpaid",
+  "outstanding",
   "overdue",
 ]);
 const SORT_FILTER_VALUES = new Set([
@@ -298,8 +283,9 @@ export default function AdminInvoicesPage() {
   const debouncedSearch = useDebouncedValue(trimmedSearch, 1000);
   const isDebouncing = trimmedSearch !== debouncedSearch;
   const overdueOnly = paymentStatusFilter === "overdue";
-  const statusFilter = overdueOnly ? "Issued" : "all";
-  const effectivePaymentStatus = overdueOnly ? "all" : paymentStatusFilter;
+  const outstandingOnly = paymentStatusFilter === "outstanding";
+  const statusFilter = overdueOnly || outstandingOnly ? "Issued" : "all";
+  const effectivePaymentStatus = overdueOnly || outstandingOnly ? "all" : paymentStatusFilter;
   const {
     currentData: data,
     isLoading: isInitialLoading,
@@ -311,6 +297,7 @@ export default function AdminInvoicesPage() {
     limit,
     status: statusFilter,
     paymentStatus: effectivePaymentStatus,
+    unpaid: outstandingOnly,
     overdue: overdueOnly,
     sort,
     search: debouncedSearch,
@@ -635,6 +622,7 @@ export default function AdminInvoicesPage() {
                 <option value="Paid">Paid</option>
                 <option value="PartiallyPaid">Partially paid</option>
                 <option value="Unpaid">Unpaid</option>
+                <option value="outstanding">Outstanding</option>
                 <option value="overdue">Overdue</option>
               </select>
             </div>
@@ -835,10 +823,10 @@ export default function AdminInvoicesPage() {
               Amount
             </div>
             <div className="mt-1 text-sm font-semibold text-slate-900">
-              {moneyMinorRounded(inv.amountMinor, row.currency, row.factor)}
+              {formatInvoiceAmount(inv.amountMinor, row.currency, row.factor)}
             </div>
             <div className="text-xs text-slate-600">
-              Bal: {numberMinorRounded(row.balance, row.factor)}
+              Bal: {formatInvoiceBalance(row.balance, row.factor)}
             </div>
           </div>
         </div>
@@ -965,7 +953,7 @@ export default function AdminInvoicesPage() {
                         <td className="px-4 py-3">
                           <div className="font-semibold text-slate-900">
                             <span className="tabular-nums">
-                              {moneyMinorRounded(inv.amountMinor, row.currency, row.factor)}
+                              {formatInvoiceAmount(inv.amountMinor, row.currency, row.factor)}
                             </span>
                           </div>
                           <div className="text-xs text-slate-500">
@@ -973,7 +961,7 @@ export default function AdminInvoicesPage() {
                               Balance:
                             </span>{" "}
                             <span className="tabular-nums">
-                              {numberMinorRounded(row.balance, row.factor)}
+                              {formatInvoiceBalance(row.balance, row.factor)}
                             </span>
                           </div>
                         </td>
