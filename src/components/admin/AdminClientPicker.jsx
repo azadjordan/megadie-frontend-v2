@@ -16,9 +16,11 @@ function clientLabel(client) {
   return [name, email].filter(Boolean).join(" - ") || clientId(client);
 }
 
-function ClientOptions({ id, value, role, approvalStatus, clearLabel, onSelect, selectedLookup }) {
+function ClientOptions({ id, value, role, approvalStatus, clearLabel, onSelect, selectedLookup, expandInPlace }) {
   const inputRef = useRef(null);
   const listRef = useRef(null);
+  const popupRef = useRef(null);
+  const openedInView = useRef(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -44,6 +46,12 @@ function ClientOptions({ id, value, role, approvalStatus, clearLabel, onSelect, 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!expandInPlace || loading || openedInView.current) return;
+    openedInView.current = true;
+    popupRef.current?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [expandInPlace, loading]);
 
   useEffect(() => {
     if (!activeId) return;
@@ -77,7 +85,7 @@ function ClientOptions({ id, value, role, approvalStatus, clearLabel, onSelect, 
   }
 
   return (
-    <div id={id + "-popup"} className="absolute z-40 mt-1 w-full rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+    <div ref={popupRef} id={id + "-popup"} className={`mt-1 w-full rounded-xl border border-slate-200 bg-white p-2 ${expandInPlace ? "shadow-sm" : "absolute z-40 shadow-xl"}`}>
       <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 focus-within:ring-2 focus-within:ring-blue-500/30">
         <FiSearch aria-hidden="true" className="shrink-0 text-slate-400" />
         <input
@@ -171,6 +179,7 @@ export default function AdminClientPicker({
   clearLabel,
   disabled = false,
   invalid = false,
+  expandInPlace = false,
 }) {
   const generatedId = useId();
   const id = providedId || "client-picker-" + generatedId;
@@ -259,7 +268,7 @@ export default function AdminClientPicker({
         </span>
         <FiChevronDown aria-hidden="true" className="shrink-0 text-slate-400" />
       </button>
-      {expanded && <ClientOptions id={id} value={selectedId} role={role} approvalStatus={approvalStatus} clearLabel={clearLabel} onSelect={selectClient} selectedLookup={lookup} />}
+      {expanded && <ClientOptions id={id} value={selectedId} role={role} approvalStatus={approvalStatus} clearLabel={clearLabel} onSelect={selectClient} selectedLookup={lookup} expandInPlace={expandInPlace} />}
     </div>
   );
 }

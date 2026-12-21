@@ -71,6 +71,7 @@ export default function OwnerStep({
             placeholder="Select a user..."
             clearLabel={userId ? "Clear selection" : undefined}
             disabled={quoteLocked || isBusy}
+            expandInPlace
             onChange={(_id, client) => setSelectedUser(client)}
           />
         </div>
