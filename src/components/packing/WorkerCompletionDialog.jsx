@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { FiCamera, FiCheckCircle, FiMaximize2, FiRefreshCw } from 'react-icons/fi';
+import { FiCamera, FiCheckCircle, FiImage, FiMaximize2, FiRefreshCw } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import PackingDialog from './PackingDialog';
 import { useGetPackingOrderQuery, useSavePackingMutation } from '../../features/packing/packingApiSlice';
@@ -32,7 +32,8 @@ export default function WorkerCompletionDialog({ orderId, stage, onClose, onSave
   const [failure, setFailure] = useState(null);
   const [discard, setDiscard] = useState(false);
   const formId = useId();
-  const input = useRef(null);
+  const cameraInput = useRef(null);
+  const galleryInput = useRef(null);
   const cameraButton = useRef(null);
   const replacement = useRef(null);
   const noteInput = useRef(null);
@@ -62,8 +63,9 @@ export default function WorkerCompletionDialog({ orderId, stage, onClose, onSave
   }, []);
 
   function addPhoto(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     const previous = replacement.current;
     replacement.current = null;
     if (!file || !editable || (!previous && photos.length >= MAX_PHOTOS)) return;
@@ -73,7 +75,7 @@ export default function WorkerCompletionDialog({ orderId, stage, onClose, onSave
     }
     const url = URL.createObjectURL(file);
     objectUrls.current.add(url);
-    const photo = { id: crypto.randomUUID(), file, url };
+    const photo = { id: crypto.randomUUID(), file, url, fromGallery: input === galleryInput.current };
     if (previous) {
       URL.revokeObjectURL(previous.url);
       objectUrls.current.delete(previous.url);
@@ -82,7 +84,7 @@ export default function WorkerCompletionDialog({ orderId, stage, onClose, onSave
     setPhotos(current => previous ? current.map(entry => entry.id === previous.id ? photo : entry) : [...current, photo]);
     setFailure(null);
   }
-  function choosePhoto(photo = null) {
+  function choosePhoto(input, photo = null) {
     replacement.current = photo;
     input.current?.click();
   }
@@ -115,7 +117,7 @@ export default function WorkerCompletionDialog({ orderId, stage, onClose, onSave
         objectUrls.current.clear();
         setPhotos([]);
         setExpandedPhoto(null);
-        setFailure({ type: 'validation', message: 'The order changed. Take a new photo of the parcels or enter a reason.' });
+        setFailure({ type: 'validation', message: 'The order changed. Add a photo of the current parcels or enter a reason.' });
       } else {
         setPhotos(current => current.map(photo => ({ ...photo, uploadId: null })));
         setFailure(null);
@@ -149,7 +151,7 @@ export default function WorkerCompletionDialog({ orderId, stage, onClose, onSave
     event.preventDefault();
     if (!online || writing.current || (!canConfirm && !canRetryConfirmation)) return;
     if (!canRetryConfirmation && !evidenceReady) {
-      setFailure({ type: 'validation', message: unavailable ? 'Enter a short reason to confirm.' : 'Take a photo or choose Unable to provide a photo.' });
+      setFailure({ type: 'validation', message: unavailable ? 'Enter a short reason to confirm.' : 'Add a photo or choose Unable to provide a photo.' });
       if (unavailable) noteInput.current?.focus();
       else cameraButton.current?.focus();
       return;
@@ -239,6 +241,7 @@ export default function WorkerCompletionDialog({ orderId, stage, onClose, onSave
             <p className="text-sm text-slate-600">{packing ? 'Show the packed parcels and the order reference.' : 'Show the parcels at handoff or a signed delivery slip. Keep faces and contact details out of view.'}</p>
             {photos.map((photo, index) => {
               const expanded = expandedPhoto === photo.id;
+              const replaceLabel = photo.fromGallery ? 'Replace' : 'Retake';
               return <div key={photo.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2">
                 <button type="button" aria-expanded={expanded} aria-label={(expanded ? 'Minimize' : 'View') + ' selected photo ' + (index + 1)}
                   onClick={() => setExpandedPhoto(expanded ? null : photo.id)} className={'relative overflow-hidden rounded-lg bg-slate-50 ' + (expanded ? 'basis-full' : 'h-14 w-16')}>
@@ -246,14 +249,21 @@ export default function WorkerCompletionDialog({ orderId, stage, onClose, onSave
                   {!expanded && <FiMaximize2 aria-hidden="true" className="absolute right-1 bottom-1 rounded bg-white p-0.5 text-slate-700" />}
                 </button>
                 <span className="grow text-sm">Photo {index + 1}</span>
-                <button type="button" onClick={() => choosePhoto(photo)} className={packingSecondary} aria-label={'Retake photo ' + (index + 1)}>Retake</button>
+                <button type="button" onClick={() => choosePhoto(photo.fromGallery ? galleryInput : cameraInput, photo)}
+                  className={packingSecondary} aria-label={`${replaceLabel} photo ${index + 1}`}>{replaceLabel}</button>
                 <button type="button" onClick={() => removePhoto(photo)} className={packingSecondary} aria-label={'Remove photo ' + (index + 1)}>Remove</button>
               </div>;
             })}
-            {photos.length < MAX_PHOTOS && <button ref={cameraButton} type="button" className={(photos.length ? packingSecondary : workerPrimary) + ' w-full'} onClick={() => choosePhoto()}>
-              <FiCamera aria-hidden="true" />{photos.length ? 'Add another photo' : 'Take photo'}
-            </button>}
-            <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={addPhoto} />
+            {photos.length < MAX_PHOTOS && <div className="grid gap-2 sm:grid-cols-2">
+              <button ref={cameraButton} type="button" className={photos.length ? packingSecondary : workerPrimary} onClick={() => choosePhoto(cameraInput)}>
+                <FiCamera aria-hidden="true" />Take photo
+              </button>
+              <button type="button" className={packingSecondary} onClick={() => choosePhoto(galleryInput)}>
+                <FiImage aria-hidden="true" />Choose from gallery
+              </button>
+            </div>}
+            <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={addPhoto} />
+            <input ref={galleryInput} type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden onChange={addPhoto} />
           </>}
           {(!photos.length || unavailable) && <label className="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" className="h-5 w-5" checked={unavailable} onChange={event => changePhotoAvailability(event.target.checked)} />
