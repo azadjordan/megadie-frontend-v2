@@ -9,7 +9,7 @@ import { moveError } from '../../utils/makeSpace';
 const inputClass = 'min-h-11 w-full rounded-lg border border-slate-300 px-3 text-base';
 const validQuantity = value => value !== '' && Number.isSafeInteger(Number(value)) && Number(value) >= 0;
 
-function ProductIdentity({ product }) {
+export function ProductIdentity({ product }) {
   return <div className="flex min-w-0 flex-1 items-center gap-3">
     {product.image ? <img src={product.image} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 object-cover" /> :
       <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400"><FiBox aria-hidden="true" /></span>}
@@ -113,7 +113,7 @@ function SlotCard({ shelf, rows, editing, confirmed, busy, canLink, onEdit, onCh
     </section>;
 }
 
-export default function SlotInspectionEditor({ inspection, busy, send }) {
+export default function SlotInspectionEditor({ inspection, busy, send, guided = false }) {
   const [drafts, setDrafts] = useState({});
   const [editing, setEditing] = useState(() => new Set(inspection.shelves.filter(shelf =>
     differences(shelf, initialRows(shelf)).length).map(shelf => shelf.slotId)));
@@ -131,6 +131,10 @@ export default function SlotInspectionEditor({ inspection, busy, send }) {
   })) }));
   const changes = shelves.flatMap(shelf => differences(shelf, rowsFor(shelf)).map(item => ({ ...item, slot: shelf.label })));
   const allConfirmed = shelves.every(shelf => confirmed.has(shelf.slotId));
+
+  const current = shelves.find(shelf => !confirmed.has(shelf.slotId));
+  const first = current === shelves[0];
+  const [stop, setStop] = useState(false);
 
   function changeRows(shelf, next) {
     setDrafts(current => ({ ...current, [shelf.slotId]: next }));
@@ -175,11 +179,29 @@ export default function SlotInspectionEditor({ inspection, busy, send }) {
 
   return <div className="space-y-4">
     <p className="text-sm text-slate-600">Check the printed slot label, then count everything inside it.</p>
-    {shelves.map(shelf => <SlotCard key={shelf.slotId} shelf={shelf} rows={rowsFor(shelf)} editing={editing.has(shelf.slotId)}
+    {guided && current && <p className="text-sm font-medium text-indigo-700">
+      {first ? 'Destination' : current === shelves[1] ? 'Source' : 'Linked slot'} · {shelves.indexOf(current) + 1} of {shelves.length}
+    </p>}
+    {(guided && current ? [current] : shelves).map(shelf => <SlotCard key={shelf.slotId} shelf={shelf} rows={rowsFor(shelf)} editing={editing.has(shelf.slotId)}
       confirmed={confirmed.has(shelf.slotId)} busy={busy} canLink={allValid} onEdit={() => edit(shelf)}
       onChange={(productId, quantity) => changeRows(shelf, rowsFor(shelf).map(item => item.productId === productId ? { ...item, quantity } : item))}
       onAdd={() => setProductSlot(shelf)} onConfirm={() => confirm(shelf)} onUnknown={() => setPause({ slotId: shelf.slotId })}
       onLink={() => setLinking(true)} />)}
+    {guided && first && shelves.length === 2 && !editing.size && <button className={packingSecondary + ' w-full'}
+      disabled={busy} onClick={() => setStop(true)}>Won’t fit or hard to pick</button>}
+    {stop && <PackingDialog title="Leave stock in place" onClose={() => setStop(false)} busy={busy}>
+      <div className="space-y-3">
+        <p>Did you check every product in {shelves[0].label}?</p>
+        <button className={workerPrimary + ' w-full'} disabled={busy} onClick={() => {
+          setStop(false); send({ action: 'destination_only', sheets: [sheets[0]] });
+        }}>Yes, counts match. Save this slot only</button>
+        <button className={packingSecondary + ' w-full'} disabled={busy} onClick={() => {
+          setStop(false); send({ action: 'does_not_fit' });
+        }}>Skip without saving a check</button>
+      </div>
+    </PackingDialog>}
+    {guided && !first && current && <button className={packingSecondary} disabled={busy}
+      onClick={() => setConfirmed(new Set())}>Review previous slot</button>}
     {allConfirmed && <button className={workerPrimary + ' w-full'} disabled={busy || !allValid}
       onClick={() => changes.length ? setReview(true) : complete()}>{changes.length ? 'Review corrections' : 'Save inspection'}</button>}
     <button className={packingSecondary + ' w-full'} disabled={busy} onClick={() => setPause({})}>Pause check</button>
@@ -212,7 +234,7 @@ export default function SlotInspectionEditor({ inspection, busy, send }) {
     </PackingDialog>}
     {pause && <PackingDialog title={pause.slotId ? 'Needs identification' : 'Pause check'} busy={busy} onClose={() => setPause(null)}
       footer={<button className={workerPrimary + ' w-full'} disabled={busy} onClick={pauseCheck}>Pause inspection</button>}>
-      <p className="text-sm text-slate-700">{pause.slotId ? 'Ask for help identifying the product through WhatsApp. You can continue other work and return to this slot later.' : 'Your unfinished check will be saved. Recheck the physical contents when you resume.'}</p>
+      <p className="text-sm text-slate-700">{pause.slotId ? 'Ask for help identifying the product through WhatsApp. You can continue other work and return to this slot later.' : guided ? 'Recheck both slots when you resume. Unresolved counts will be saved in Check Slots.' : 'Your unfinished check will be saved. Recheck the physical contents when you resume.'}</p>
     </PackingDialog>}
   </div>;
 }

@@ -62,7 +62,7 @@ export default function CheckSlotsPage({ online }) {
     </section>
     {data.active && <section className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
       <div><h3 className="font-semibold">Inspection in progress</h3><p className="text-sm text-slate-600">{data.active.shelves.map(shelf => shelf.label).join(', ')}</p></div>
-      <Link className={workerPrimary + ' w-full'} to={'/packing/check-slots/' + data.active.id}>Continue inspection</Link>
+      <Link className={workerPrimary + ' w-full'} to={data.active.organizeJob ? '/packing/make-space/' + data.active.organizeJob : '/packing/check-slots/' + data.active.id}>Continue inspection</Link>
     </section>}
     {data.pending.length > 0 && <section className="space-y-2">
       <h3 className="text-sm font-semibold text-slate-600">Unfinished inspections</h3>

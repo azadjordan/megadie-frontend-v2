@@ -1,6 +1,6 @@
 import { apiSlice } from '../../app/apiSlice';
 
-const changed = ['MakeSpace', 'SlotInspection', 'Slot', 'SlotItem', 'InventoryMovement', 'InventoryProduct', 'OrderAllocation'];
+const changed = ['MakeSpace', 'SlotInspection', 'Slot', 'SlotItem', 'InventoryMovement', 'InventoryProduct', 'OrderAllocation', 'WorkerWork', 'StockReturn'];
 const data = response => response.data;
 
 const makeSpaceApi = apiSlice.injectEndpoints({

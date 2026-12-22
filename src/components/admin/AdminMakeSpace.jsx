@@ -59,7 +59,7 @@ function AdminMoveDetails({ id, onClose }) {
     close: 'I confirmed that all stock is in its recorded locations and the quantities match.',
     correct_location: 'I verified this correction and confirmed the rest of the stock matches its recorded locations and quantities.',
     correct_count: 'I verified this correction and confirmed the rest of the stock matches its recorded locations and quantities.',
-    finish: `I checked that ${job?.source.label} is physically empty.`,
+    finish: job?.phase ? 'I checked both shelves against the saved placement and remaining quantities.' : `I checked that ${job?.source.label} is physically empty.`,
   }[outcome];
 
   async function resolveMove(event) {
@@ -80,12 +80,20 @@ function AdminMoveDetails({ id, onClose }) {
   return <PackingDialog title={job ? 'Move · ' + job.source.label : 'Move details'} busy={request.isLoading} onClose={onClose} wide>
     {!job ? <p role={query.isError ? 'alert' : 'status'}>{query.isError ? moveError(query.error) : 'Loading move…'}</p> : <div className="space-y-4">
       <p className="text-sm text-slate-600">{job.workerName} · {moveStatus(job)}</p>
+      {job.check?.shelves && <details className="space-y-2">
+        <summary className="cursor-pointer font-medium">Slot inspection · {job.check.state}</summary>
+        {job.check.shelves.map(shelf => <div className="rounded-xl border p-3" key={shelf.slotId}>
+          <p className="font-semibold">{shelf.label} · Recorded before inspection</p><MoveItems items={shelf.expected} />
+          {job.check.state === 'completed' && <><p className="font-semibold">Physically counted</p>
+            {shelf.actual.length ? <MoveItems items={shelf.actual} /> : <p>Empty</p>}</>}
+        </div>)}
+      </details>}
       {job.issue && <section className="rounded-xl bg-amber-50 p-3"><p className="font-semibold">{issueTitle(job.issue)}</p><p className="break-words text-sm">{job.issue.note}</p></section>}
       {job.placements.map((placement, index) => <section key={index} className="rounded-xl border border-slate-200 p-3">
         <h3 className="font-semibold text-emerald-800">Saved in {placement.destination.label}</h3>
         <p className="text-xs text-slate-500">{dateTime(placement.at)}</p><MoveItems items={placement.items} />
       </section>)}
-      {job.steps.length > 0 && <section className="space-y-2">
+      {open && job.steps.length > 0 && <section className="space-y-2">
         <h3 className="font-semibold text-slate-900">Placements still to record</h3><RouteDetails route={job} label="Planned for" />
       </section>}
       {job.originalSteps?.length > 0 && <details className="space-y-2"><summary className="cursor-pointer font-medium text-slate-700">Original route</summary>
@@ -105,10 +113,10 @@ function AdminMoveDetails({ id, onClose }) {
           }}>
             <option value="">Choose an outcome</option>
             <option value="close">Close with stock in recorded locations</option>
-            {!historical && step && job.state !== 'paused' && job.issue?.previousState !== 'paused' &&
+            {!historical && (!job.phase || job.phase === 'moving') && step && job.state !== 'paused' && job.issue?.previousState !== 'paused' &&
               <option value="record_placement">Record actual placement in {step.destination.label}</option>}
-            {!historical && !step && <option value="finish">Confirm the source shelf is empty</option>}
-            {job.state === 'issue' && receipt && <option value="correct_location">Correct a recorded placement</option>}
+            {!historical && !step && <option value="finish">{job.phase ? 'Verify the final shelf contents' : 'Confirm the source shelf is empty'}</option>}
+            {job.issue?.kind === 'placement_wrong' && receipt && <option value="correct_location">Correct a recorded placement</option>}
             {job.state === 'issue' && job.issue?.kind === 'stock_differs' && <option value="correct_count">Correct a verified shelf count</option>}
           </select>
         </label>
@@ -182,14 +190,15 @@ export default function AdminMakeSpace() {
     <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
         <p><strong className="mr-1 text-2xl tabular-nums">{data.emptyNow}</strong> empty shelf slots now</p>
+        <p className="text-sm text-slate-600">{data.groupedToday ?? 0} product locations reduced today</p>
         <p className="text-sm text-slate-600">{data.slotsFreedToday} slots freed today</p>
       </div>
       <ul className="space-y-1 text-sm text-slate-600">
         {data.workers.map(worker => {
           const check = checkByWorker.get(worker._id);
           return <li key={worker._id}>{worker.name} · {check ?
-            `Checked at ${new Intl.DateTimeFormat(undefined, { timeZone: 'Asia/Dubai', timeStyle: 'short' }).format(new Date(check.checkedAt))} · ${check.suggestions ? 'Suggestions available' : 'No moves suggested'}` :
-            'No check recorded today'}</li>;
+            `Viewed suggestions at ${new Intl.DateTimeFormat(undefined, { timeZone: 'Asia/Dubai', timeStyle: 'short' }).format(new Date(check.checkedAt))} · ${check.suggestions ? 'Suggestions available' : 'No moves suggested'}` :
+            'Suggestions not viewed today'}</li>;
         })}
       </ul>
       {!data.enabled && <p className="text-sm text-slate-600">New moves are paused. Existing moves can be completed or reviewed.</p>}

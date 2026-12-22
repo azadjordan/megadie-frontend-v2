@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
 import PackingDialog from '../../components/packing/PackingDialog';
+import OrganizeStockTask from '../../components/packing/OrganizeStockTask';
 import WorkerBackLink from '../../components/packing/WorkerBackLink';
 import { MoveItems, RouteDetails } from '../../components/packing/MakeSpaceWork';
 import { useGetMakeSpaceJobQuery, useUpdateMakeSpaceMutation } from '../../features/packing/makeSpaceApiSlice';
@@ -24,7 +25,7 @@ function ProblemDialog({ step, mode, placementIndex, busy, error, onClose, onSub
   const [note, setNote] = useState('');
   const [counts, setCounts] = useState({});
   const [verified, setVerified] = useState(false);
-  const simple = ['pause', 'close'].includes(mode);
+  const simple = ['pause', 'close', 'recheck'].includes(mode);
   const partial = kind === 'partial';
   const fit = kind === 'fit';
   const quantities = partial && step ? step.items.map(item => {
@@ -35,21 +36,22 @@ function ProblemDialog({ step, mode, placementIndex, busy, error, onClose, onSub
     quantities.every(({ quantity }, index) => Number.isSafeInteger(quantity) && quantity >= 0 && quantity <= step.items[index].quantity);
   const valid = partial ? verified && completeCounts && quantities.some(({ quantity }) => quantity > 0) :
     fit ? Boolean(step) && verified : simple ? verified : Boolean(kind && note.trim());
-  const title = mode === 'pause' ? 'Pause move' : mode === 'close' ? 'Close move' : 'Report a problem';
+  const title = mode === 'recheck' ? 'Recheck both slots' : mode === 'pause' ? 'Pause move' : mode === 'close' ? 'Close move' : 'Report a problem';
   const payload = () => {
     if (simple) return { action: mode, verified };
     if (fit) return { action: 'does_not_fit', verified };
     if (partial) return { action: 'place', destinationId: step.destination.id, verified, quantities };
-    return { action: 'report', kind, note, placementIndex: mode === 'wrong' ? placementIndex : undefined };
+    return { action: 'report', kind, note, placementIndex: kind === 'placement_wrong' ? placementIndex : undefined };
   };
   return <PackingDialog title={title} onClose={onClose} busy={busy}
     footer={<button className={workerPrimary + ' w-full'} disabled={!valid || busy} onClick={() => onSubmit(payload())}>
-      {busy ? 'Saving…' : simple ? title : partial ? 'Save actual placement' : fit ? 'Find another route' : 'Send for review'}
+      {busy ? 'Saving…' : simple ? title : partial ? 'Save actual placement' : fit ? 'Save and review suggestions' : 'Send for review'}
     </button>}>
     <div className="space-y-4">
-      {!simple && mode !== 'wrong' && <label className="block text-sm font-medium text-slate-700">What happened?
+      {!simple && <label className="block text-sm font-medium text-slate-700">What happened?
         <select className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-base" value={kind} onChange={event => { setKind(event.target.value); setVerified(false); }}>
           <option value="">Choose an issue</option>
+          {mode === 'wrong' && <option value="placement_wrong">Wrong placement</option>}
           {step && <><option value="fit">Doesn’t fit</option><option value="partial">Only some fit</option></>}
           <option value="stock_differs">Stock differs</option><option value="uncertain">I’m unsure where the stock is</option>
         </select>
@@ -77,7 +79,7 @@ function ProblemDialog({ step, mode, placementIndex, busy, error, onClose, onSub
       </div>}
       {(simple || fit || partial) ? <label className="flex min-h-11 items-start gap-2 text-sm text-slate-700">
         <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={verified} onChange={event => setVerified(event.target.checked)} />
-        {partial ? 'I put the unplaced stock back in the source.' : 'All stock is still where the app shows it.'}
+        {partial ? 'I put the unplaced stock back in the source.' : mode === 'recheck' ? 'I have returned anything I lifted. Nothing from this move is in transit or at the destination.' : 'All stock is still where the app shows it.'}
       </label> : kind && <label className="block text-sm font-medium text-slate-700">What did you find?
         <textarea value={note} onChange={event => setNote(event.target.value)} maxLength={600} rows={3}
           className="mt-1 block w-full rounded-lg border border-slate-300 p-2 text-base" placeholder="Include the affected slot and quantity if you know them." />
@@ -108,7 +110,7 @@ function WorkerMove({ id, storageKey }) {
     writing.current = true;
     setError('');
     const body = sameRequest || { ...action, requestId: newMoveRequest(), version: job.version };
-    const verifySave = ['place', 'finish'].includes(body.action);
+    const verifySave = ['place', 'finish', 'restore', 'complete', 'destination_only'].includes(body.action);
     if (verifySave) {
       keepRequest(storageKey, body);
       setPending(body);
@@ -147,10 +149,31 @@ function WorkerMove({ id, storageKey }) {
     stillAtSource.set(remaining.unit, (stillAtSource.get(remaining.unit) || 0) + remaining.quantity);
   }
 
+  if (job.phase) return <div className="mx-auto max-w-xl space-y-4">
+    <WorkerBackLink to="/packing/make-space" />
+    <header>
+      <p className="text-sm font-semibold text-indigo-700">Organize Stock · {moveStatus(job)}</p>
+      <h1 className="text-xl font-bold">{job.source.label} → {job.originalSteps[0].destination.label}</h1>
+    </header>
+    {!online && <p role="alert">Offline. Leave stock in place and reconnect before continuing.</p>}
+    {query.isError && <button className={packingSecondary} onClick={query.refetch}>Refresh saved progress</button>}
+    {error && !dialog && <p role="alert" className="rounded-xl bg-amber-50 p-3">{error}</p>}
+    {uncertain && <section className="space-y-3 rounded-xl bg-amber-50 p-4">
+      <p>Checking your last save. Leave stock in place. Do not repeat the physical move.</p>
+      <button className={packingSecondary} disabled={busy} onClick={() => send(null, uncertain)}>Check save and retry</button>
+    </section>}
+    <div className={uncertain ? 'hidden' : 'space-y-4'}>
+      <OrganizeStockTask job={job} busy={busy || !actionable} send={send}
+        openDialog={mode => { setError(''); setDialog(mode); }} />
+    </div>
+    {dialog && <ProblemDialog step={job.phase === 'moving' ? step : null} mode={dialog} placementIndex={0}
+      busy={busy || !actionable} error={error} onClose={() => setDialog('')} onSubmit={send} />}
+  </div>;
+
   return <div className="mx-auto max-w-xl space-y-4">
     <WorkerBackLink to="/packing/make-space" />
     <header>
-      <p className="text-sm font-medium text-indigo-700">Make space · {moveStatus(job)}</p>
+      <p className="text-sm font-medium text-indigo-700">Organize Stock · {moveStatus(job)}</p>
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{finish ? 'Check ' : terminal ? '' : 'Free '}{job.source.label}</h1>
     </header>
     {job.placements.map((placement, index) => <details key={index} className="rounded-xl border border-emerald-200 bg-white p-3">

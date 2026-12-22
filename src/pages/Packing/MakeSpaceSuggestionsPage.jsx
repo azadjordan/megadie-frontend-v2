@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FiMoreHorizontal, FiRefreshCw } from 'react-icons/fi';
 import PackingDialog from '../../components/packing/PackingDialog';
-import { MakeSpaceHistory, OpenMakeSpaceMove, RouteDetails } from '../../components/packing/MakeSpaceWork';
+import { MakeSpaceHistory, OpenMakeSpaceMove, MoveItems } from '../../components/packing/MakeSpaceWork';
 import { useCheckMakeSpaceMutation, useRestoreMakeSpaceMutation, useSkipMakeSpaceMutation, useStartMakeSpaceMutation } from '../../features/packing/makeSpaceApiSlice';
 import { packingSecondary, workerPrimary } from '../../utils/packing';
 import { moveError, newMoveRequest } from '../../utils/makeSpace';
 
-const levelLabels = { 1: 'Nearby moves', 2: 'Larger or farther moves', 3: 'Split moves' };
+function benefit(route) {
+  if (route.frees && route.grouped) return 'Groups identical products and frees a slot';
+  return route.frees ? 'Frees a slot' : 'Groups identical products';
+}
 
 function slotSummary(step) {
   const units = new Set(step.items.map(item => item.unit));
@@ -28,12 +31,12 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
   const [warning, setWarning] = useState('');
   const [dismissed, setDismissed] = useState(null);
   const undoButton = useRef(null);
-  const hasSuggestions = Array.isArray(data?.routes);
+  const hasSuggestions = data?.workflow === 'organize' && Array.isArray(data?.routes);
   const ongoing = ['active', 'paused'].includes(data?.active?.state);
   const editable = online && !error && Boolean(data?.enabled) && hasSuggestions && !ongoing;
   const menuBusy = !editable || skipState.isLoading || restoreState.isLoading;
   const changedRoute = warning && startState.error?.status === 409;
-  const fitChecks = review?.steps.filter(step => step.needsFitCheck ?? (step.projectedFill > 100)) ?? [];
+
 
   useEffect(() => {
     if (!online || error || isFetching || !hasSuggestions || !data?.enabled || ongoing || !data.day || data.check ||
@@ -48,11 +51,8 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
   useEffect(() => { if (dismissed) undoButton.current?.focus(); }, [dismissed]);
 
   const choose = route => {
-    const steps = route.steps.map(step => ({
-      destinationId: step.destination.id,
-      items: step.items.map(({ productId, quantity }) => ({ productId, quantity })),
-    }));
-    requestRef.current = { sourceId: route.source.id, steps, token: route.token, requestId: newMoveRequest() };
+    requestRef.current = { workflow: 'organize', sourceId: route.source.id, destinationId: route.steps[0].destination.id,
+      token: route.token, requestId: newMoveRequest() };
     setReview(route);
     setWarning('');
   };
@@ -63,7 +63,11 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
     try {
       const job = await start(requestRef.current).unwrap();
       navigate('/packing/make-space/' + job.id, { replace: true });
-    } catch (failure) { setWarning(moveError(failure)); }
+    } catch (failure) {
+      setWarning(moveError(failure));
+      const latest = await refetch();
+      if (latest.data?.active) setReview(null);
+    }
   }
 
   async function dismiss(source) {
@@ -88,7 +92,7 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
     refetch();
   }
 
-  return <div className="max-w-3xl space-y-6">
+  return <div className="mx-auto max-w-xl space-y-6">
     {data?.active && <OpenMakeSpaceMove job={data.active} />}
     {!data && isFetching && <p role="status" className="text-sm text-slate-500">Checking current stock…</p>}
     {!online && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">Offline. Reconnect to review current suggestions.</p>}
@@ -99,12 +103,12 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
     {data && !data.enabled && <p className="text-sm text-slate-600">New moves are paused.</p>}
     {data?.enabled && !ongoing && <section aria-label="Suggested moves" className="space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-slate-900">Suggested moves</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Organize Stock</h2>
         <button type="button" className={packingSecondary + ' px-3'} onClick={refetch} disabled={!online || isFetching} aria-label="Refresh suggestions">
           <FiRefreshCw aria-hidden="true" className={isFetching ? 'animate-spin' : ''} />
         </button>
       </header>
-      {levelLabels[data.level] && <h3 aria-live="polite" className="text-sm font-semibold text-slate-700">{levelLabels[data.level]}</h3>}
+
       {dismissed && dismissed.day === data.day && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100 px-3 py-1 text-sm">
         <span role="status">{dismissed.label} hidden for today.</span>
         <button type="button" ref={undoButton} className={packingSecondary} disabled={menuBusy} onClick={undoDismissal}>Undo</button>
@@ -115,10 +119,13 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
       {!error && hasSuggestions && data.routes.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
         {data.dismissedAll ? 'Today’s suggestions are hidden.' : 'No suggested moves right now.'}
       </p>}
-      {data.routes?.map(route => <article key={route.source.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+      {hasSuggestions && data.routes.map(route => <article key={route.source.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div>
-          <h4 className="text-lg font-semibold text-slate-900">Free {route.source.label}</h4>
-          {route.steps.map(step => <p key={step.destination.id} className="text-sm text-slate-600">{slotSummary(step)} to <strong>{step.destination.label}</strong></p>)}
+          <h3 className="flex items-center gap-3 text-lg font-bold text-slate-900">
+            {route.source.label} <span className="text-indigo-600">→</span> {route.steps[0].destination.label}
+          </h3>
+          <p className="mt-1 text-sm text-slate-600">{slotSummary(route.steps[0])}</p>
+          <p className="mt-1 text-sm font-medium text-emerald-700">{benefit(route)}</p>
         </div>
         <div className="flex items-center justify-between gap-2">
           <button type="button" className={workerPrimary} onClick={() => choose(route)} disabled={!editable}>Review move</button>
@@ -137,14 +144,14 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
       </article>)}
     </section>}
     {data && <MakeSpaceHistory />}
-    {review && <PackingDialog title={'Free ' + review.source.label} onClose={() => { setReview(null); setWarning(''); }} busy={startState.isLoading}
-      footer={<button className={workerPrimary + ' w-full'} disabled={!editable || changedRoute || startState.isLoading} onClick={startMove}>{startState.isLoading ? 'Starting…' : 'Start move'}</button>}>
+    {review && <PackingDialog title={review.source.label + ' → ' + review.steps[0].destination.label} onClose={() => { setReview(null); setWarning(''); }} busy={startState.isLoading}
+      footer={<button className={workerPrimary + ' w-full'} disabled={!editable || changedRoute || startState.isLoading} onClick={startMove}>{startState.isLoading ? 'Starting…' : 'Check slots'}</button>}>
       <div className="space-y-3">
-        <p className="text-sm text-slate-600">Check that the stock will fit and each ribbon will stay easy to find and pick.</p>
-        <RouteDetails route={review} />
-        {fitChecks.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          Check the fit at {fitChecks.map(step => step.destination.label).join(' and ')} before lifting the stock.
-        </p>}
+        <p className="font-medium text-emerald-700">{benefit(review)}</p>
+        <MoveItems items={review.steps[0].items} />
+        <p className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">
+          Check {review.lines} product lines across both slots. Leave everything in place until both checks are done.
+        </p>
         {warning && <div className="space-y-2 rounded-lg bg-amber-50 p-3"><p role="alert">{warning}</p>{changedRoute &&
           <button type="button" className={packingSecondary} onClick={refreshAfterConflict}>Refresh suggestions</button>}</div>}
       </div>

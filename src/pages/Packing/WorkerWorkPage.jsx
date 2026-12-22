@@ -96,7 +96,7 @@ export default function WorkerWorkPage() {
   const tabs = [
     { key: 'active', label: 'Active orders', to: '/packing' + (activeSearch ? '?' + activeSearch : ''), selected: active,
       badge: todoCount || null, description: todoCount > 0 ? todoCount + (todoCount === 1 ? ' order needs' : ' orders need') + ' your action' : '' },
-    ...(canMakeSpace || makeSpace ? [{ key: 'make-space', label: 'Make space', to: '/packing/make-space', selected: makeSpace,
+    ...(canMakeSpace || makeSpace ? [{ key: 'make-space', label: 'Organize Stock', to: '/packing/make-space', selected: makeSpace,
       badge: ongoing ? 'In progress' : suggestionCount || null,
       description: ongoing ? 'Move in progress' : suggestionCount > 0 ? suggestionCount + ' suggested ' + (suggestionCount === 1 ? 'move' : 'moves') : '' }] : []),
     ...(canCheckSlots ? [{ key: 'check-slots', label: 'Check Slots', to: '/packing/check-slots', selected: checkSlots }] : []),
@@ -104,18 +104,24 @@ export default function WorkerWorkPage() {
   ];
   return <div className="space-y-6">
     <header className="flex items-start justify-between gap-3"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My work</h1>{active && <button type="button" onClick={query.refetch} disabled={query.isFetching || !online} aria-label="Refresh active orders" className={packingSecondary}><FiRefreshCw aria-hidden="true" className={query.isFetching ? 'animate-spin' : ''} /><span className="hidden sm:inline">Refresh</span></button>}</header>
-    <nav aria-label="My work sections" className={'grid gap-1 border-b border-slate-200 sm:flex sm:gap-6 ' + (tabs.length > 3 ? 'grid-cols-2' : 'auto-cols-fr grid-flow-col')}>
-      {tabs.map(({ key, label, to, selected, badge, description }) => <Link key={key} to={to}
+    <nav aria-label="My work sections" className="grid gap-4 sm:grid-cols-2">
+      {[['Orders', ['active', 'recent']], ['Inventory', ['check-slots', 'make-space']]].map(([group, keys]) =>
+        tabs.some(tab => keys.includes(tab.key)) && <div key={group} role="group" aria-label={group}>
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{group}</p>
+        <div className="flex rounded-xl border border-slate-200 bg-white p-1">
+      {keys.map(tabKey => tabs.find(tab => tab.key === tabKey)).filter(Boolean).map(({ key, label, to, selected, badge, description }) => <Link key={key} to={to}
         ref={key === 'active' ? activeTab : undefined} aria-current={selected ? 'page' : undefined}
         aria-describedby={description ? tabDescription + key : undefined}
-        className={'inline-flex min-h-12 min-w-0 flex-wrap items-center justify-center gap-x-1 gap-y-0.5 border-b-2 px-1 py-1 text-center text-sm font-semibold sm:gap-x-2 ' + (selected ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600')}>
+        className={'inline-flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-center gap-1 rounded-lg px-1 text-center text-sm font-semibold ' + (selected ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100')}>
         <span>{label}</span>
         {badge && <span aria-hidden="true" className={'rounded-md px-1.5 py-0.5 text-xs tabular-nums ' + (key === 'active' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700')}>{badge}</span>}
       </Link>)}
+        </div>
+      </div>)}
     </nav>
     {tabs.filter(tab => tab.description).map(({ key, description }) => <span key={key} id={tabDescription + key} className="sr-only">{description}</span>)}
     {makeSpace ? canMakeSpace ? <MakeSpaceSuggestionsPage overview={overview} online={online} /> :
-      <p role="status" className="text-sm text-slate-600">{query.isLoading ? 'Loading Make space…' : 'Make space is unavailable.'}</p> :
+      <p role="status" className="text-sm text-slate-600">{query.isLoading ? 'Loading Organize Stock…' : 'Organize Stock is unavailable.'}</p> :
       checkSlots ? canCheckSlots ? <CheckSlotsPage online={online} /> : <p className="text-sm text-slate-600">Worker access required.</p> :
       recent ? <><RecentWork /><StockReturnHistory /></> : <>
       {!online && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Offline. Your last loaded orders are shown. Reconnect before recording progress.</p>}

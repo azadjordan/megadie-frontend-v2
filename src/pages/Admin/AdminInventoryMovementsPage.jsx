@@ -165,7 +165,7 @@ const getMovementRowMeta = (row) => {
 
 function MovementView({ selectMakeSpace, setParams }) {
   return <nav aria-label="Movement view" className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1">
-    {[["All activity", false], ["Make space", true]].map(([label, selected]) =>
+    {[["All activity", false], ["Organize Stock", true]].map(([label, selected]) =>
       <button key={label} type="button" aria-pressed={selected === selectMakeSpace}
         className={"min-h-10 rounded-lg px-3 text-sm font-medium " + (selected === selectMakeSpace ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100")}
         onClick={() => setParams(selected ? { view: "make-space" } : {})}>{label}</button>)}

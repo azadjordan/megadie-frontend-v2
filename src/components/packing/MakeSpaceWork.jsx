@@ -6,7 +6,8 @@ import { moveStatus } from '../../utils/makeSpace';
 export function MoveItems({ items }) {
   return <ul className="divide-y divide-slate-100">
     {items.map(item => <li key={item.productId} className="flex items-start justify-between gap-3 py-2.5">
-      <div className="min-w-0"><p className="break-words font-medium text-slate-900">{item.name || item.sku}</p>
+      {item.image && <img src={item.image} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />}
+      <div className="min-w-0 flex-1"><p className="break-words font-medium text-slate-900">{item.name || item.sku}</p>
         <p className="break-words text-sm text-slate-500">{[item.size, item.sku].filter(Boolean).join(' · ')}</p></div>
       <span className="shrink-0 text-right text-sm font-semibold text-slate-900"><span className="text-base tabular-nums">{item.quantity}</span><br />{item.unit}</span>
     </li>)}
@@ -25,7 +26,8 @@ export function RouteDetails({ route, label = 'Take to' }) {
 export function OpenMakeSpaceMove({ job }) {
   const nextStep = job.steps[0];
   const issue = job.state === 'issue';
-  const nextAction = issue ? 'Waiting for admin review' :
+  const nextAction = issue ? 'Waiting for admin review' : job.phase ?
+    job.source.label + ' → ' + job.originalSteps[0].destination.label :
     job.state === 'paused' && nextStep ? 'Review the current route before lifting stock.' :
       nextStep ? `Next stop · ${nextStep.destination.label}` : `Check that ${job.source.label} is empty`;
   return <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
