@@ -63,7 +63,7 @@ const getSlotRowMeta = (row) => {
   const slotLabel = row?.label || "Unknown slot";
   const unitLabel = row?.unit || "-";
   const positionLabel = row?.position ?? "-";
-  const slotStatus = row?.makeSpaceJob ? "Move in progress" : row?.isActive === false ? "Inactive" : "Active";
+  const slotStatus = row?.slotInspection ? "Check in progress" : row?.makeSpaceJob ? "Move in progress" : row?.isActive === false ? "Inactive" : "Active";
   const capacityCbm = Number(row?.cbm) || 0;
   const occupiedCbm =
     typeof row?.occupiedCbm === "number" ? row.occupiedCbm : 0;

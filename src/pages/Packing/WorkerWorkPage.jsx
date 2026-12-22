@@ -9,6 +9,7 @@ import ActiveWorkCard from '../../components/packing/ActiveWorkCard';
 import RecentWork from '../../components/packing/RecentWork';
 import StockReturnHistory from '../../components/packing/StockReturnHistory';
 import MakeSpaceSuggestionsPage from './MakeSpaceSuggestionsPage';
+import CheckSlotsPage from './CheckSlotsPage';
 
 const sections = [{ key: 'todo', title: 'Needs your action', empty: 'No orders need your action right now.', Icon: FiList }, { key: 'waiting', title: 'Waiting', empty: 'No orders are waiting.', Icon: FiClock }];
 const resumeAfterMs = 10 * 60 * 1000;
@@ -17,9 +18,11 @@ export default function WorkerWorkPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const userId = useSelector(state => state.auth.userInfo?._id);
+  const canCheckSlots = useSelector(state => Boolean(state.auth.userInfo?.isWorker));
   const makeSpace = location.pathname.replace(/\/$/, '') === '/packing/make-space';
-  const recent = !makeSpace && params.get('tab') === 'recent';
-  const active = !makeSpace && !recent;
+  const checkSlots = location.pathname.replace(/\/$/, '') === '/packing/check-slots';
+  const recent = !makeSpace && !checkSlots && params.get('tab') === 'recent';
+  const active = !makeSpace && !checkSlots && !recent;
   const pages = Object.fromEntries(['todoPage', 'waitingPage'].filter(key => /^[1-9]\d{0,4}$/.test(params.get(key) || '')).map(key => [key, params.get(key)]));
   const query = useGetActiveWorkerWorkQuery(pages, { pollingInterval: active ? 15000 : 30000, skipPollingIfUnfocused: true, refetchOnReconnect: true, refetchOnFocus: true, refetchOnMountOrArgChange: true });
   const { refetch } = query;
@@ -96,11 +99,12 @@ export default function WorkerWorkPage() {
     ...(canMakeSpace || makeSpace ? [{ key: 'make-space', label: 'Make space', to: '/packing/make-space', selected: makeSpace,
       badge: ongoing ? 'In progress' : suggestionCount || null,
       description: ongoing ? 'Move in progress' : suggestionCount > 0 ? suggestionCount + ' suggested ' + (suggestionCount === 1 ? 'move' : 'moves') : '' }] : []),
+    ...(canCheckSlots ? [{ key: 'check-slots', label: 'Check Slots', to: '/packing/check-slots', selected: checkSlots }] : []),
     { key: 'recent', label: 'Recent orders', to: '/packing?' + createSearchParams({ ...pages, tab: 'recent' }), selected: recent },
   ];
   return <div className="space-y-6">
     <header className="flex items-start justify-between gap-3"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My work</h1>{active && <button type="button" onClick={query.refetch} disabled={query.isFetching || !online} aria-label="Refresh active orders" className={packingSecondary}><FiRefreshCw aria-hidden="true" className={query.isFetching ? 'animate-spin' : ''} /><span className="hidden sm:inline">Refresh</span></button>}</header>
-    <nav aria-label="My work sections" className="grid auto-cols-fr grid-flow-col gap-1 border-b border-slate-200 sm:flex sm:gap-6">
+    <nav aria-label="My work sections" className={'grid gap-1 border-b border-slate-200 sm:flex sm:gap-6 ' + (tabs.length > 3 ? 'grid-cols-2' : 'auto-cols-fr grid-flow-col')}>
       {tabs.map(({ key, label, to, selected, badge, description }) => <Link key={key} to={to}
         ref={key === 'active' ? activeTab : undefined} aria-current={selected ? 'page' : undefined}
         aria-describedby={description ? tabDescription + key : undefined}
@@ -112,6 +116,7 @@ export default function WorkerWorkPage() {
     {tabs.filter(tab => tab.description).map(({ key, description }) => <span key={key} id={tabDescription + key} className="sr-only">{description}</span>)}
     {makeSpace ? canMakeSpace ? <MakeSpaceSuggestionsPage overview={overview} online={online} /> :
       <p role="status" className="text-sm text-slate-600">{query.isLoading ? 'Loading Make space…' : 'Make space is unavailable.'}</p> :
+      checkSlots ? canCheckSlots ? <CheckSlotsPage online={online} /> : <p className="text-sm text-slate-600">Worker access required.</p> :
       recent ? <><RecentWork /><StockReturnHistory /></> : <>
       {!online && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Offline. Your last loaded orders are shown. Reconnect before recording progress.</p>}
       {query.isError && <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">{denied ? 'Your worker access changed. Check with an admin.' : groups ? 'Could not refresh. Your last loaded orders are shown.' : 'Could not load active orders. Try Refresh.'}</p>}

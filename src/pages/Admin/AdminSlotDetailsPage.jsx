@@ -169,7 +169,7 @@ export default function AdminSlotDetailsPage() {
   const moveTargetSlotId = moveTargetSlot
     ? String(moveTargetSlot._id || moveTargetSlot.id)
     : "";
-  const isActionBusy = Boolean(slot?.makeSpaceJob) || movingSlotItems || clearingSlotItems || isCorrectingCount;
+  const isActionBusy = Boolean(slot?.makeSpaceJob || slot?.slotInspection) || movingSlotItems || clearingSlotItems || isCorrectingCount;
   const moveValidation = useMemo(() => {
     const errors = {};
     let totalUnits = 0;
@@ -797,8 +797,8 @@ export default function AdminSlotDetailsPage() {
                 <div className="text-xs text-slate-500">
                   Products currently stored in this slot.
                 </div>
-                {slot?.makeSpaceJob && <div className="mt-2 rounded-lg bg-amber-50 px-2 py-1 text-sm text-amber-900">
-                  This slot is part of an active warehouse move. <Link className="underline" to="/admin/inventory/movements?view=make-space">Review in Movements</Link>.
+                {(slot?.makeSpaceJob || slot?.slotInspection) && <div className="mt-2 rounded-lg bg-amber-50 px-2 py-1 text-sm text-amber-900">
+                  {slot.slotInspection ? <>This slot is being inspected. <Link className="underline" to="/admin/inventory/check-slots">Review in Check Slots</Link>.</> : <>This slot is part of an active warehouse move. <Link className="underline" to="/admin/inventory/movements?view=make-space">Review in Movements</Link>.</>}
                 </div>}
               </div>
               <div className="flex flex-wrap items-center gap-2">

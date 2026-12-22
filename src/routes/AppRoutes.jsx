@@ -46,6 +46,8 @@ const PackingOrderPage = lazy(() => import("../pages/Packing/PackingOrderPage"))
 const StockReturnPage = lazy(() => import("../pages/Packing/StockReturnPage"));
 const WorkerWorkPage = lazy(() => import("../pages/Packing/WorkerWorkPage"));
 const MakeSpaceJobPage = lazy(() => import("../pages/Packing/MakeSpaceJobPage"));
+const CheckSlotJobPage = lazy(() => import("../pages/Packing/CheckSlotJobPage"));
+const AdminSlotInspectionsPage = lazy(() => import("../pages/Admin/AdminSlotInspectionsPage"));
 const DeliveryOrderPage = lazy(() => import('../pages/Packing/DeliveryOrderPage'));
 
 const AdminLayout = lazy(() => import("../components/layout/AdminLayout"));
@@ -219,6 +221,8 @@ export default function AppRoutes() {
         <Route path="returns/:id" element={<StockReturnPage />} />
         <Route path="make-space" element={<WorkerWorkPage />} />
         <Route path="make-space/:id" element={<MakeSpaceJobPage />} />
+        <Route path="check-slots" element={<WorkerWorkPage />} />
+        <Route path="check-slots/:id" element={<CheckSlotJobPage />} />
         <Route path="deliveries/:id" element={<DeliveryOrderPage />} />
         <Route path="*" element={<Navigate to="/packing" replace />} />
       </Route>
@@ -269,6 +273,7 @@ export default function AppRoutes() {
             element={<AdminInventoryMovementsPage />}
           />
           <Route path="inventory/slots/:id" element={<AdminSlotDetailsPage />} />
+          <Route path="inventory/check-slots" element={<AdminSlotInspectionsPage />} />
           <Route
             path="inventory/products/new"
             element={<AdminProductCreatePage />}

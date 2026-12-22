@@ -5,6 +5,7 @@ const TABS = [
   { to: "/admin/inventory/products", label: "By Product" },
   { to: "/admin/inventory/allocations", label: "Allocation Ledger" },
   { to: "/admin/inventory/movements", label: "Movements" },
+  { to: "/admin/inventory/check-slots", label: "Check Slots" },
 ];
 
 export default function AdminInventoryTabs() {
