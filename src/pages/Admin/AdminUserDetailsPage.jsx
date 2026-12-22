@@ -292,6 +292,7 @@ export default function AdminUserDetailsPage() {
   const [deliveryGoogleMapsUrl, setDeliveryGoogleMapsUrl] = useState("");
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canDeliverAsOwner, setCanDeliverAsOwner] = useState(false);
   const [isWorker, setIsWorker] = useState(false);
   const [approvalStatus, setApprovalStatus] = useState("Approved");
   const [adminNote, setAdminNote] = useState("");
@@ -327,6 +328,7 @@ export default function AdminUserDetailsPage() {
     setDeliveryGoogleMapsUrl(next.deliveryGoogleMapsUrl || "");
     setDeliveryNotes(next.deliveryNotes || "");
     setIsAdmin(Boolean(next.isAdmin));
+    setCanDeliverAsOwner(Boolean(next.canDeliverAsOwner));
     setIsWorker(Boolean(next.isWorker));
   }
 
@@ -397,6 +399,7 @@ export default function AdminUserDetailsPage() {
       deliveryGoogleMapsUrl: String(infoBase.deliveryGoogleMapsUrl || "").trim(),
       deliveryNotes: String(infoBase.deliveryNotes || "").trim(),
       isAdmin: Boolean(infoBase.isAdmin),
+      canDeliverAsOwner: Boolean(infoBase.canDeliverAsOwner),
       isWorker: Boolean(infoBase.isWorker),
     };
     const current = {
@@ -410,6 +413,7 @@ export default function AdminUserDetailsPage() {
       deliveryGoogleMapsUrl: String(deliveryGoogleMapsUrl || "").trim(),
       deliveryNotes: String(deliveryNotes || "").trim(),
       isAdmin: Boolean(isAdmin),
+      canDeliverAsOwner: isAdmin && canDeliverAsOwner,
       isWorker: Boolean(isWorker),
     };
     return Object.keys(base).some((key) => base[key] !== current[key]);
@@ -425,6 +429,7 @@ export default function AdminUserDetailsPage() {
     deliveryGoogleMapsUrl,
     deliveryNotes,
     isAdmin,
+    canDeliverAsOwner,
     isWorker,
   ]);
 
@@ -466,11 +471,12 @@ export default function AdminUserDetailsPage() {
       ...profileLocationPatch(infoBase, { address, googleMapsUrl: deliveryGoogleMapsUrl }, confirmedMapLocation),
       deliveryNotes: deliveryNotes.trim(),
       isAdmin,
+      canDeliverAsOwner: Boolean(isAdmin && canDeliverAsOwner),
       isWorker,
     };
 
     try {
-      for (const key of ['name', 'email', 'phoneNumber', 'secondaryPhoneNumber', 'deliveryContactName', 'deliveryPhoneNumber', 'deliveryNotes', 'isAdmin', 'isWorker']) {
+      for (const key of ['name', 'email', 'phoneNumber', 'secondaryPhoneNumber', 'deliveryContactName', 'deliveryPhoneNumber', 'deliveryNotes', 'isAdmin', 'isWorker', 'canDeliverAsOwner']) {
         const old = typeof payload[key] === 'boolean' ? Boolean(infoBase?.[key]) : String(infoBase?.[key] || '').trim();
         if (payload[key] === old) delete payload[key];
       }
@@ -725,6 +731,10 @@ export default function AdminUserDetailsPage() {
 
             <fieldset className="mt-4 rounded-xl border border-slate-200 px-4 pb-4">
               <legend className="px-1 text-xs font-semibold text-slate-500">Account access</legend>
+              {isAdmin && <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" checked={canDeliverAsOwner} onChange={event => setCanDeliverAsOwner(event.target.checked)} />
+                Available for owner deliveries
+              </label>}
               <label className="mt-4 flex min-h-11 items-center gap-3 text-sm text-slate-700">
                 <input type="checkbox" checked={isWorker} onChange={(event) => setIsWorker(event.target.checked)} className="h-4 w-4" />
                 <span><span className="font-semibold">Worker access</span><span className="ml-2 text-xs text-slate-500">Can pack or deliver assigned orders. Changing access signs this account out.</span></span>

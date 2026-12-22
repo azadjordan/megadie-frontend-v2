@@ -1,3 +1,4 @@
+import FulfillmentDialog from './FulfillmentDialog';
 import { orderDestination } from '../../utils/adminOrderListState';
 import { useRef, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -20,6 +21,7 @@ export default function SendToWorkerModal({ orderId, onClose, onLegacy }) {
   if (!query.currentData?.data || (!query.currentData.data.sentAt && !workers.data && !workers.isError)) return <PackingDialog title="Assign packing" onClose={onClose}>
     {query.isError ? <div role="alert"><p className="text-sm text-rose-800">Could not load worker assignment.</p><button type="button" className={packingSecondary + ' mt-3'} onClick={query.refetch}>Retry</button></div> : <p role="status">Loading order and worker accounts…</p>}
   </PackingDialog>;
+  if (query.currentData.data.fulfillmentEnabled) return <FulfillmentDialog orderId={orderId} onClose={onClose} />;
   return <SendPackingForm key={orderId} sheet={query.currentData.data} workers={workers.data?.data || []} workersFailed={workers.isError} retryWorkers={workers.refetch} onClose={onClose} onLegacy={onLegacy} refresh={query.refetch} />;
 }
 

@@ -42,6 +42,7 @@ export function CompletedWorkSummary({ task, refetch, packingFinished = false })
   return <section className="space-y-4">
     <WorkerBackLink to={packingFinished ? undefined : '/packing?tab=recent'} />
     {expired ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">This order activity is outside your three-day history. Contact an admin if you need help.</p> : <>
+      {task.handoff && !refreshPrivacy && <p className="text-sm font-semibold text-indigo-900">{task.handoff}</p>}
       {packingFinished && <p role="status" className="flex items-start gap-2 text-sm font-semibold text-emerald-800"><FiCheckCircle aria-hidden="true" className="mt-0.5 shrink-0" />Packing complete. Your work on this order is finished.</p>}
       <p className="text-sm text-slate-500">Contact an admin about any corrections.</p>
       <WorkCard card={refreshPrivacy ? { ...task, customerName: undefined, label: undefined } : task} showPickedByDefault={packingFinished} />

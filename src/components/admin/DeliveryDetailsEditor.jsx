@@ -40,7 +40,11 @@ export default function DeliveryDetailsEditor({ order: sourceOrder, showCourierT
       let saved = order;
       if (saveDefault || hasCourierProfileChanges(baseline, form) || requiresSave) {
         if (readOnly) return;
+        const movement = order.deliveryMovement;
+        const out = order.fulfillment && movement?.departedAt && !movement.returnedAt && !movement.slotsReturnedAt;
+        if (out && !window.confirm('Have you contacted the person carrying this carton about the new destination?')) return;
         const { data } = await update({
+          confirmedContact: Boolean(out),
           id: order._id, deliveryDetails: form, expectedRevision: order.resolvedDelivery.revision,
           confirmedMapLocation: confirmedMap,
           ...(saveDefault ? { saveCustomerLocation: true, expectedCustomerLocation: order.customerLocation } : {}),
@@ -49,7 +53,13 @@ export default function DeliveryDetailsEditor({ order: sourceOrder, showCourierT
         setSaveDefault(false);
         setForm(getCourierDeliveryProfile(saved.resolvedDelivery.details));
         setReviewedOrder(saved);
-        onSaved();
+        if (!copy) await onSaved();
+      }
+      if (copy && order.fulfillment) {
+        const latest = await onReload();
+        if (!latest?.fulfillment?.canCopy || latest.resolvedDelivery.revision !== saved.resolvedDelivery.revision)
+          throw new Error('Delivery changed. Review the current order before copying.');
+        saved = latest;
       }
       if (copy) await copyTextToClipboard(share(saved, getCourierDeliveryProfile(saved.resolvedDelivery.details)));
       toast.success(copy ? 'Courier details copied.' : saveDefault

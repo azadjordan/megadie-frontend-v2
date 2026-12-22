@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getAdminOrderActionState } from './adminOrderActions.js';
+import { getAdminOrderActionState, canCopyCourierFromList, getAdminDeliveryAction } from './adminOrderActions.js';
 import { canCreateOrderInvoice, getCreateInvoiceReason } from './adminOrderWorkflow.js';
 
 const now = Date.parse('2026-11-16T08:00:00Z');
@@ -192,4 +192,15 @@ test('courier, company and returned cartons keep delivery separate from complete
   assert.equal(returned.primaryAction.label, 'Mark out for delivery'); assert.equal(returned.preparation.tone, 'complete');
   const collection = state({ ...delivered, deliveryMovement: { method: 'collection' } });
   assert.equal(collection.delivery.label, 'Collected'); assert.equal(collection.delivery.tone, 'complete');
+});
+
+test('fulfillment actions follow server readiness, custody and courier permission', () => {
+  const waiting = { ...packed, fulfillment: { action: 'fulfillment', label: 'Delivery undecided', issue: 'Choose a delivery method.', canCopy: false } };
+  assert.equal(canCopyCourierFromList(waiting), false);
+  assert.equal(getAdminDeliveryAction(waiting), 'fulfillment');
+  assert.equal(getAdminOrderActionState(waiting).delivery.detail, 'Choose a delivery method.');
+  assert.equal(canCopyCourierFromList({ ...waiting, packedAt: null, fulfillment: { canCopy: true } }), true);
+  const trip = { ...packed, courierPickupState: 'review_booking', fulfillment: { action:'receipt', label:'Out with Sam' } };
+  assert.equal(getAdminDeliveryAction(trip), 'receipt');
+  assert.equal(getAdminOrderActionState(trip).delivery.label, 'Out with Sam');
 });

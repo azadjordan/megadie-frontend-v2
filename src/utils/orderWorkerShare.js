@@ -51,6 +51,7 @@ export function buildWorkerOrderShareText(sheet) {
     `_Carton Tag:_ *${line(sheet.label)}*`,
   ];
   lines.push(`_Assigned To:_ *${assignedTo || "Required"}*`);
+  if (sheet.handoff) lines.push(line(sheet.handoff), "Confirm with the admin before releasing the carton.");
   lines.push(`*${summary}*`);
   if (draft) lines.push("", ...problems.map((problem) => `⚠ ${line(problem)}`));
   if (sheet.notices?.length) lines.push("", ...sheet.notices.map((notice) => `⚠ ${line(notice)}`));

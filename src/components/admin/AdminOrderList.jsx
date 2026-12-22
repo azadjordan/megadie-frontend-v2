@@ -60,7 +60,7 @@ function Delivery({ order, part, onAction, isBusy, observedAt }) {
     </Part>;
   }
   const action = getAdminDeliveryAction(order);
-  const label = adminDeliveryLabels[action];
+  const label = action === 'fulfillment' ? 'Delivery options' : adminDeliveryLabels[action];
   return <Part label="Delivery" part={part}>
     {action === 'arrange_pickup' && order.packedAt && <PackedSince value={order.packedAt} observedAt={observedAt} />}
     {label && <button type="button" onClick={() => onAction(order, { id: 'delivery' })}

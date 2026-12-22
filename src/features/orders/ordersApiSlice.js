@@ -4,7 +4,7 @@ import { apiSlice } from "../../app/apiSlice";
 const ADMIN_ORDER_STATUSES = ["Processing", "Shipping", "Delivered", "Cancelled"];
 const ADMIN_ORDER_WORK_FILTERS = [
   'needsAdmin', 'preparation', 'toInvoice', 'courierPickup', 'toDeliver', 'toFinalize',
-  'needsStockCheck',
+  'deliveryAttention', 'needsStockCheck',
   "noInvoice",
   "paymentDue",
   "needsReservation",
@@ -21,6 +21,16 @@ export const ordersApiSlice = apiSlice.injectEndpoints({
       providesTags: (result, _error, id) => [{ type: "Order", id }, ...(result?.data?.user?._id ? [{ type: "User", id: result.data.user._id }] : [])],
     }),
 
+    getFulfillment: builder.query({
+      query: id => '/orders/' + id + '/fulfillment',
+      providesTags: (_result, _error, id) => [{ type: 'Order', id }, { type: 'User', id: 'LIST' }],
+      keepUnusedDataFor: 0,
+    }),
+    saveFulfillment: builder.mutation({
+      query: ({ id, ...body }) => ({ url: '/orders/' + id + '/fulfillment', method: 'PUT', body, timeout: 20000 }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'Order', id }, { type: 'Order', id: 'LIST' },
+        'WorkerWork', 'Packing', 'OrderAllocation', 'User'],
+    }),
     updateCourierPickup: builder.mutation({
       query: ({ id, ...body }) => ({ url: `/orders/${id}/courier-pickup`, method: 'PUT', body }),
       invalidatesTags: (result, _error, { id }) => result ? [{ type: 'Order', id }, { type: 'Order', id: 'LIST' }] : [],
@@ -198,6 +208,7 @@ export const ordersApiSlice = apiSlice.injectEndpoints({
 });
 
 export const {
+  useGetFulfillmentQuery, useSaveFulfillmentMutation,
   useGetOrderMovementQuery,
   useUpdateCourierPickupMutation,
   useUpdateOrderMovementMutation,

@@ -1,3 +1,4 @@
+import FulfillmentDialog from './FulfillmentDialog';
 import { useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { Link } from 'react-router-dom';
@@ -16,6 +17,7 @@ import { buildCourierShareText, canCopySavedCourierMessage, getCourierMissingFie
 import { packingPrimary, packingSecondary } from '../../utils/packing';
 
 const taskSections = {
+  collection: 'departed', fulfillment: 'plan', manual_ready: 'plan',
   choose_method: 'method', arrange_pickup: 'booking', review_booking: 'booking',
   handoff: 'departed', manual_handoff: 'departed', receipt: 'delivered',
   history: 'history', details: 'details',
@@ -55,7 +57,10 @@ export default function AdminDeliveryDialog({ orderId, onClose, initialSection =
   const out = order?.status === 'Shipping' && order.deliveryMovement?.departedAt &&
     !order.deliveryMovement.returnedAt && !order.deliveryMovement.slotsReturnedAt;
   const active = order?.status === 'Shipping' && !order.stockFinalizedAt;
-  const canHandoff = active && !out && order.allocationStatus === 'Allocated' &&
+  const plan = order?.fulfillment;
+  const canEdit = active && (!plan || !out || order.deliveryMovement.method === 'company');
+  const editLabel = out ? 'Transfer responsibility' : order?.packingSentAt || plan?.manual || order?.pickupPlan ? 'Edit fulfillment' : 'Arrange fulfillment';
+  const canHandoff = plan ? ['handoff','collection'].includes(action) : active && !out && order.allocationStatus === 'Allocated' &&
     (!order.packingSentAt || order.packedAt);
   const hasBooking = ['booked', 'review_booking', 'needs_pickup'].includes(pickup?.state);
   const canCorrect = !order?.stockFinalizedAt && (out || order?.status === 'Delivered');
@@ -63,8 +68,8 @@ export default function AdminDeliveryDialog({ orderId, onClose, initialSection =
   const sameRevision = !pickup || !view || pickup.version === view.version;
   const options = order ? [
     'details', ...(canShare ? ['message'] : []), ...(canChangeDeliveryMethod(order) ? ['method'] : []),
-    ...(active ? ['assignment'] : []), ...(hasBooking ? ['booking'] : []),
-    ...(canHandoff ? ['departed', 'delivered'] : []), ...(out ? ['returned'] : []),
+    ...(canEdit && section !== 'plan' ? ['assignment'] : []), ...(hasBooking ? ['booking'] : []),
+    ...(canHandoff ? (action === 'collection' ? ['departed'] : ['departed', 'delivered']) : []), ...(out ? ['returned'] : []),
     ...(canCorrect ? ['corrected'] : []), 'history',
   ].filter(option => option !== section) : [];
 
@@ -94,8 +99,14 @@ export default function AdminDeliveryDialog({ orderId, onClose, initialSection =
     if (busy || refreshing || pickupError || writingPickup.current) return;
     writingPickup.current = true;
     try {
-      await savePickupRequest({ id: orderId, expectedRevision: version, ...update }).unwrap();
-      toast.success(pickupMessages[update.action]);
+      if (update.action === 'bookDepart') {
+        await saveMovement({ id:orderId, expectedRevision:version, action:'departed', confirmedBooking:true,
+          confirmedReady:true, handler:update.courierName }).unwrap();
+        toast.success('Courier handoff recorded.');
+      } else {
+        await savePickupRequest({ id: orderId, expectedRevision: version, ...update }).unwrap();
+        toast.success(pickupMessages[update.action]);
+      }
       await refreshTask();
     } catch (error) {
       setPickupError(error?.data?.message || 'Could not save courier pickup.');
@@ -114,23 +125,36 @@ export default function AdminDeliveryDialog({ orderId, onClose, initialSection =
   async function copyCourierMessage() {
     if (needsDetails) { goTo('message'); return; }
     try {
-      await copyTextToClipboard(buildCourierShareText(order));
+      const latest = await reloadOrder();
+      if (!latest || !canShareCourierMessage(latest) || !canCopySavedCourierMessage(latest) ||
+        latest.resolvedDelivery.revision !== order.resolvedDelivery.revision) {
+        toast.warning('Delivery changed. Review the current order first.');
+        return;
+      }
+      await copyTextToClipboard(buildCourierShareText(latest));
       toast.success('Courier message copied.');
     } catch { toast.error('Could not copy the courier message. Try again.'); }
   }
 
   function renderSection() {
+    if (section === 'plan' && plan) return <div className="space-y-2">
+      <p className="text-sm">{plan.label}</p>
+      {plan.issue && <p className="text-sm text-amber-800">{plan.issue}</p>}
+      {canEdit && <button type="button" className={packingPrimary} onClick={() => goTo('assignment')}>{editLabel}</button>}
+    </div>;
     if (section === 'method') return <DeliveryMethodForm order={order} saving={savingPickup}
       refreshing={refreshing} error={pickupError} onSave={savePickup} onReload={reloadPickup} />;
     if (section === 'booking') return hasBooking
-      ? <CourierPickupPanel pickup={pickup} saving={busy || refreshing} error={pickupError} onAction={savePickup} onReload={reloadPickup}>
+      ? <CourierPickupPanel key={pickup.version} allowHandoff={Boolean(plan?.ready && !missing)} pickup={pickup} saving={busy || refreshing} error={pickupError} onAction={savePickup} onReload={reloadPickup}>
         {pickup.state === 'needs_pickup' && <button type="button" className={packingPrimary} disabled={busy || refreshing} onClick={copyCourierMessage}>
           {missing ? 'Add delivery details' : needsDetails ? 'Review delivery details' : 'Copy courier message'}
         </button>}
       </CourierPickupPanel>
       : <p className="text-sm text-slate-600">There is no active courier booking.</p>;
+    if (section === 'assignment' && plan) return <p>Check the current trip before changing responsibility.</p>;
     if (section === 'assignment') return <DeliveryAssignmentForm orderId={orderId} onBusyChange={setAssigning}
       onSaved={() => { setAssigning(false); void refreshTask(); }} />;
+    if (section === 'message' && !canShare) return <p>Review the current delivery method before copying.</p>;
     if (['details', 'message'].includes(section)) return <DeliveryDetailsEditor key={section} order={order}
       showCourierTools={section === 'message'} onReload={reloadOrder} onSaved={reloadOrder}
       onBusyChange={setEditingDetails} onDirtyChange={setDetailsDirty} />;
@@ -160,6 +184,7 @@ export default function AdminDeliveryDialog({ orderId, onClose, initialSection =
     <p className="mb-3 text-sm text-slate-700">{order.stockReturn.releasedAt ? 'Stock was released through a return.' : 'Fulfillment is paused for a return to slots.'}</p>
     <Link className={packingPrimary} to={'/admin/returns/' + order.stockReturn.task} onClick={onClose}>View return</Link>
   </PackingDialog>;
+  if (plan && section === 'assignment' && canEdit) return <FulfillmentDialog orderId={orderId} onClose={onClose} />;
   if (section === 'evidence') return <PackingDialog key="evidence" title="Photos & notes" onClose={onClose} wide>
     <button type="button" className={packingSecondary + ' mb-4'} onClick={() => goTo(taskSections[action] === 'history' ? '' : 'history')}>Back to delivery history</button>
     <OrderEvidence orderId={orderId} />
@@ -183,7 +208,15 @@ export default function AdminDeliveryDialog({ orderId, onClose, initialSection =
         {!['method', 'booking', 'history'].includes(section) && <h3 className="text-sm font-semibold text-slate-900">
           {selection ? sectionLabels[section] : action === 'manual_handoff' ? 'Confirm handoff' : adminDeliveryLabels[action]}
         </h3>}
+        {plan && pickup?.state === 'review_booking' && section !== 'booking' &&
+          <button className={packingSecondary} disabled={busy} onClick={() => goTo('booking')}>Review outstanding courier booking</button>}
         {renderSection()}
+        {plan && section === 'plan' && canShare &&
+          <button className={packingSecondary} disabled={busy || refreshing} onClick={copyCourierMessage}>
+            {needsDetails ? 'Review courier details' : 'Copy courier message'}
+          </button>}
+        {plan?.ready && active && !out && !plan.returned && <button className={packingSecondary}
+          disabled={busy || refreshing} onClick={() => setAssignReturn(true)}>Start return to slots</button>}
         {active && order.deliveryMovement?.returnedAt && !order.deliveryMovement?.slotsReturnedAt &&
           <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
             <p>Keep the carton packed for redelivery, or return the items to their slots and release the reservations.</p>
@@ -193,7 +226,7 @@ export default function AdminDeliveryDialog({ orderId, onClose, initialSection =
           <summary className="cursor-pointer py-2 text-sm font-medium text-slate-700">More delivery actions</summary>
           <div className="flex flex-wrap gap-2 pt-2">
             {options.map(option => <button key={option} type="button" className={packingSecondary}
-              disabled={busy} onClick={() => goTo(option)}>{sectionLabels[option]}</button>)}
+              disabled={busy} onClick={() => goTo(option)}>{option === 'assignment' && plan ? editLabel : sectionLabels[option]}</button>)}
             {active && out && <button type="button" className={packingSecondary} disabled={busy || refreshing}
               onClick={() => setAssignReturn(true)}>Received with a discrepancy</button>}
           </div>

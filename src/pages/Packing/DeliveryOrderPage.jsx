@@ -17,6 +17,7 @@ export default function DeliveryOrderPage() {
   const task = query.currentData?.data;
   const lost = [403, 404].includes(query.error?.status);
   if (!task || lost) return <div className="space-y-4"><p role="status">{lost ? 'This delivery is no longer assigned to you.' : query.isError ? 'Could not load delivery.' : 'Loading delivery…'}</p>{query.isError && !lost && <button type="button" onClick={query.refetch} className={packingSecondary}>Try again</button>}{isAdmin ? <Link to="/packing?tab=deliveries" className={packingSecondary}><FiArrowLeft aria-hidden="true" />Back to deliveries</Link> : <WorkerBackLink />}</div>;
+  if (task.scope === 'returned') return <p role="status">Carton returned to the store.</p>;
   if (task.scope === 'recent-work') return <CompletedWorkSummary task={task} refetch={query.refetch} />;
   const collection = !isAdmin && !task.worker && ['ready', 'returned'].includes(task.deliveryState);
   const needsReview = !isAdmin && Boolean(task.readyReason) && !['waiting', 'out'].includes(task.deliveryState);

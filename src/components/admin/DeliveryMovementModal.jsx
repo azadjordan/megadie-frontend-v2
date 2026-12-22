@@ -5,6 +5,8 @@ import { useGetOrderMovementQuery, useUpdateOrderMovementMutation } from '../../
 import { packingPrimary, packingSecondary } from '../../utils/packing';
 
 const labels = {
+  planned: 'Delivery plan changed', destination: 'Delivery details updated',
+  manual_ready: 'Prepared manually', manual_reopened: 'Manual preparation reopened',
   assigned: 'Delivery worker changed', corrected: 'Recorded status corrected', departed: 'Out for delivery',
   delivered: 'Delivered', collected: 'Collected by customer', returned: 'Returned to store',
   reshelved: 'Returned to original slots', courier_booked: 'Courier pickup booked',
@@ -28,6 +30,7 @@ export function DeliveryHistory({ view }) {
       <li key={event._id || index} className="border-l-2 border-slate-200 pl-3 text-sm">
         <p className="font-medium">{labels[event.action] || event.action}{event.handler ? ' · ' + event.handler : ''}</p>
         <p className="text-xs text-slate-500">{event.at ? new Date(event.at).toLocaleString() : ''} · {event.actorName || 'Admin'}</p>
+        {event.sources?.map((line,i) => <p key={i} className="break-words">{line.slot} · {line.sku} × {line.qty}</p>)}
         {event.note && <p className="mt-1 whitespace-pre-wrap break-words text-slate-600">{event.note}</p>}
       </li>)}</ol> : <p className="text-sm text-slate-500">No delivery events recorded.</p>}
   </section>;
@@ -40,11 +43,13 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
   const [error, setError] = useState('');
   const writing = useRef(false);
   const pickup = order.courierPickup;
-  const needsMethod = ['departed', 'delivered'].includes(action) && !view.isOut && !view.deliveryWorker;
+  const plan = order.fulfillment;
+  const direct = plan && action === 'delivered' && !view.isOut;
+  const needsMethod = !plan && ['departed', 'delivered'].includes(action) && !view.isOut && !view.deliveryWorker;
   const planned = ['courier', 'collection'].includes(pickup?.plan) ? pickup.plan : '';
   const method = draft?.method ?? planned;
   const handler = draft?.handler ?? (pickup?.state === 'booked' ? pickup.booking?.courierName || '' : '');
-  const event = needsMethod && method === 'collection' ? 'collected' : action;
+  const event = (needsMethod && method === 'collection') || (plan?.method === 'collection' && !view.isOut && ['departed','delivered'].includes(action)) ? 'collected' : action;
   const needsConfirmation = action === 'reshelved' || action === 'corrected';
   const stale = draft && draft.version !== view.version;
   const busy = saving || refreshing;
@@ -57,7 +62,7 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
     (action === 'reshelved' && (!view.holdsGoods || view.isOut)) ||
     (action === 'corrected' && !(view.isOut || view.status === 'Delivered'));
   const disabled = busy || stale || Boolean(error) || Boolean(reason) || invalidMethod || invalidStage ||
-    (needsConfirmation && !confirmed) || (action === 'corrected' && !note.trim());
+    (needsConfirmation && !confirmed) || ((action === 'corrected' || direct) && !note.trim());
   const buttonLabel = {
     departed: 'Mark out for delivery', delivered: 'Confirm receipt', collected: 'Confirm collection',
     returned: 'Confirm return to store', reshelved: 'Continue', corrected: 'Save correction',
@@ -75,6 +80,7 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
       const owner = deliveryOwners.get(method);
       await save({ id: order._id, expectedRevision: view.version, action: event,
         ...(needsMethod ? { method: owner ? 'company' : method, ...(owner || method === 'courier' ? { handler: owner || handler.trim() } : {}) } : {}),
+        ...(direct ? { note: note.trim() } : {}),
         ...(action === 'corrected' ? { confirmedCorrection: confirmed, note: note.trim() } : {}),
         confirmedReady: true, confirmedReceived: true, confirmedReturn: true,
       }).unwrap();
@@ -101,7 +107,8 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
       <p className="text-sm leading-6 text-slate-600">{descriptions[event]}</p>
       {view.isOut && ['delivered', 'returned'].includes(action) &&
         <p className="text-sm font-medium">Handed to {view.movement?.handler || view.deliveryWorker?.name || 'delivery team'}</p>}
-      {!view.isOut && ['departed', 'delivered'].includes(action) && (view.deliveryWorker
+      {plan && !view.isOut && ['departed','delivered'].includes(action) && <p className="font-semibold">{plan.label}{pickup?.booking && ' · ' + pickup.booking.courierName}</p>}
+      {!plan && !view.isOut && ['departed', 'delivered'].includes(action) && (view.deliveryWorker
         ? <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
           <div><p className="text-xs text-slate-500">Delivery worker</p><p className="font-semibold">{view.deliveryWorker.name}</p></div>
           {onAssign && <button type="button" className={packingSecondary} onClick={onAssign} disabled={busy}>Change delivery worker</button>}
@@ -120,11 +127,11 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
         </fieldset>)}
       {view.manualPreparation && ['departed', 'delivered'].includes(action) &&
         <p className="text-xs leading-5 text-slate-600">The complete order must be prepared from its reserved slots.</p>}
-      {action === 'corrected' && <label className="block text-sm font-medium">Reason
-        <textarea className={methodInput} value={note} maxLength={500} rows={2} disabled={busy || Boolean(error)} onChange={e => setNote(e.target.value)} />
+      {(direct || action === 'corrected') && <label className="block text-sm font-medium">{direct ? 'Why was departure not recorded?' : 'Reason'}
+        <textarea className={methodInput} value={note} maxLength={500} rows={2} disabled={busy || Boolean(error)} onChange={e => { change({}); setNote(e.target.value); }} />
       </label>}
       {needsConfirmation && <label className="flex items-start gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-        <input type="checkbox" checked={confirmed} disabled={busy || Boolean(error)} onChange={e => setConfirmed(e.target.checked)} className="mt-1 h-4 w-4 shrink-0" />
+        <input type="checkbox" checked={confirmed} disabled={busy || Boolean(error)} onChange={e => { change({}); setConfirmed(e.target.checked); }} className="mt-1 h-4 w-4 shrink-0" />
         {action === 'reshelved' ? 'Every unit is physically back in its original slot.' : 'This event was recorded by mistake, and the correction matches the physical situation.'}
       </label>}
       {reason && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{reason}</p>}

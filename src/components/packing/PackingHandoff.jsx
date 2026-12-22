@@ -13,9 +13,13 @@ export default function PackingHandoff({ task, refetch }) {
   const denied = [403, 404].includes(query.error?.status);
   const delivery = !denied && query.currentData?.data;
   if (delivery?.scope === 'recent-work') return <CompletedWorkSummary task={delivery} refetch={query.refetch} packingFinished={Boolean(delivery.packedAt && !delivery.deliveredAt)} />;
-  const message = delivery?.deliveryState === 'out' ? 'The carton is out for delivery.' : delivery?.delivery
-    ? delivery.readyReason || 'Your next job is to deliver this order.' : delivery?.worker?.enabled === false
-      ? 'Ask an admin to review collection.' : delivery?.worker ? `Waiting for ${delivery.worker.name} to collect.` : 'Keep the carton ready for collection.';
+  let message = 'Keep the carton ready for collection.';
+  if (delivery?.deliveryState === 'out') message = 'The carton is out for delivery.';
+  else if (delivery?.readyReason) message = delivery.readyReason;
+  else if (task.handoff) message = task.handoff;
+  else if (delivery?.delivery) message = 'Your next job is to deliver this order.';
+  else if (delivery?.worker?.enabled === false) message = 'Ask an admin to review collection.';
+  else if (delivery?.worker) message = 'Waiting for ' + delivery.worker.name + ' to collect.';
   return <div className="space-y-5">
     <WorkerBackLink />
     {denied ? <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">This assignment changed. Return to active work for your current jobs.</p> : <>

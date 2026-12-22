@@ -48,6 +48,7 @@ export const ORDER_DELIVERY_EVENTS = Object.freeze({
 });
 
 export function canChangeDeliveryMethod(order) {
+  if (order.fulfillment) return false;
   const hasDriver = Boolean(order.deliveryWorker || (
     order.deliveryWorker === undefined && order.preparationMode === 'prepare_deliver' && order.packingSentAt && order.packingWorker
   ));
@@ -56,6 +57,7 @@ export function canChangeDeliveryMethod(order) {
 }
 
 export function canShareCourierMessage(order) {
+  if (order.fulfillment) return order.fulfillment.canCopy;
   const plan = order.courierPickup?.plan ?? order.pickupPlan;
   const pickup = order.courierPickup?.state ?? order.courierPickupState;
   return plan === 'courier' || ['booked', 'review_booking', 'needs_pickup'].includes(pickup) || !order.deliveryWorker;
@@ -67,6 +69,7 @@ export function canCopyCourierFromList(order) {
 }
 
 export function getAdminDeliveryAction(order) {
+  if (order.fulfillment) return order.fulfillment.action;
   if (order.courierPickup?.nextAction || order.deliveryAction) {
     return order.courierPickup?.nextAction || order.deliveryAction;
   }
@@ -85,6 +88,7 @@ export function getAdminDeliveryAction(order) {
 }
 
 export const adminDeliveryLabels = {
+  fulfillment: 'Edit fulfillment', manual_ready: 'Review manual packing', collection: 'Confirm collection',
   choose_method: 'Choose delivery method',
   arrange_pickup: 'Arrange pickup',
   review_booking: 'Review booking',
@@ -261,6 +265,14 @@ function preparationFor(order, f) {
 }
 
 function deliveryFor(order, f) {
+  if (order.fulfillment?.action === 'receipt') return display(order.fulfillment.label,
+    order.courierPickupState === 'review_booking' ? 'Also review courier booking' : 'Awaiting receipt', 'active', 'delivery');
+  if (order.fulfillment && f.isShipping && !['receipt','review_booking','arrange_pickup'].includes(order.fulfillment.action)) {
+    const plan = order.fulfillment;
+    const detail = plan.issue || (plan.returned ? 'Back in store' : plan.ready ? 'Ready for handoff' : 'After preparation');
+    return display(plan.label, order.courierPickupState === 'booked' ? order.courierBooking?.courierName : detail,
+      plan.issue ? 'followUp' : 'active', 'delivery');
+  }
   if (order.courierPickupState === 'review_booking') return display('Courier booking needs review', order.courierBooking?.courierName || '', 'followUp', 'delivery');
   if (order.courierPickupState === 'needs_pickup') return display('Needs courier pickup', '', 'followUp', 'delivery');
   if (order.courierPickupState === 'review_plan') return display('Delivery method needed', '', 'followUp', 'delivery');
@@ -324,12 +336,20 @@ export function getAdminOrderActionState(order, now = Date.now()) {
   if (order.courierPickupState !== 'review_plan' && canChangeDeliveryMethod(order)) secondary.push(buildAction('delivery-method'));
   secondary.push(buildAction('delivery-details'), buildAction('copy-summary'));
   if (canCopyCourierFromList(order)) secondary.push(buildAction(ADMIN_ORDER_ACTION_IDS.COPY_COURIER));
-  if (active && !inDelivery && !published) secondary.push(buildAction('legacy-packing'));
+  if (active && !inDelivery && !published && (!order.fulfillment || (order.fulfillment.manual && !order.packedAt))) secondary.push(buildAction('legacy-packing'));
   if (!billing.hasInvoice && canCreateOrderInvoice(order, false)) secondary.push(buildAction('create-invoice'));
   const deliveryActions = getOrderDeliveryActions(order);
   if (deliveryActions.primary) secondary.push(deliveryActions.primary);
   secondary.push(...deliveryActions.secondary);
   secondary.push(buildAction('delete-order', { danger: true }));
+  if (order.fulfillment) {
+    const label = published || order.fulfillment.manual || order.pickupPlan ? 'Edit fulfillment' : 'Arrange fulfillment';
+    for (const a of [primaryAction, ...secondary]) if (['assignment','send-worker'].includes(a?.id)) a.label = label;
+    if (order.fulfillment.manual) {
+      preparation.label = order.packedAt ? 'Prepared manually' : 'Manual preparation';
+      preparation.detail = '';
+    }
+  }
   const seen = new Set(primaryAction ? [primaryAction.id, ...(primaryAction.id === 'send-worker' ? ['assignment'] : [])] : []);
   return {
     fulfillment, preparation, delivery, billing, stock, primaryAction,

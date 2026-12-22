@@ -1,3 +1,4 @@
+import FulfillmentDialog from '../../components/admin/FulfillmentDialog';
 import { useSelector } from 'react-redux';
 import { toast } from "react-toastify";
 import { useRef, useState, useSyncExternalStore } from "react";
@@ -18,6 +19,7 @@ const queues = [
 ];
 
 function OrderCard({ order, refresh }) {
+  const [edit, setEdit] = useState(false);
   const [save, { isLoading }] = useSavePackingMutation();
   const [error, setError] = useState('');
   const [needsRefresh, setNeedsRefresh] = useState(false);
@@ -44,7 +46,7 @@ function OrderCard({ order, refresh }) {
   }
   return <article className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-medium">
-      <span className="rounded-md bg-slate-100 px-2 py-1 text-slate-600">{packingTaskLabel(order.preparationMode)}</span>
+      <span className="rounded-md bg-slate-100 px-2 py-1 text-slate-600">{order.handoff || packingTaskLabel(order.preparationMode)}</span>
       {order.packedAt ? <span className="rounded-md bg-emerald-50 px-2 py-1 text-emerald-800">Packed</span> : order.canPack && <span className="rounded-md bg-blue-50 px-2 py-1 text-blue-800">Ready to pack</span>}
       {order.deliveryState && <span className="rounded-md bg-blue-50 px-2 py-1 text-blue-800">{order.deliveryState === 'returned' ? 'Back in store' : 'Out for delivery'}</span>}
     </div>
@@ -63,6 +65,9 @@ function OrderCard({ order, refresh }) {
     {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
     {!online && <p role="status" className="mt-3 text-sm text-amber-800">Offline. Reconnect before marking packed.</p>}
     {needsRefresh && <button type="button" onClick={checkLatest} disabled={isLoading || !online} className={packingSecondary + ' mt-3'}><FiRefreshCw aria-hidden="true" />Check latest progress</button>}
+    {order.fulfillmentEnabled && !['courier','company'].includes(order.deliveryState) &&
+      <button className={packingSecondary + ' mt-3'} onClick={() => setEdit(true)}>Edit fulfillment</button>}
+    {edit && <FulfillmentDialog orderId={order.orderId} onClose={() => setEdit(false)} />}
     {order.packedAt && <div className="mt-3"><DeliveryAssignmentPanel orderId={order.orderId} /></div>}
   </article>;
 }

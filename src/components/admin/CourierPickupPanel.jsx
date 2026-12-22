@@ -8,7 +8,7 @@ const headings = {
   review_booking: 'Review courier booking',
 };
 
-export default function CourierPickupPanel({ pickup, onAction, saving, error, onReload, children }) {
+export default function CourierPickupPanel({ pickup, allowHandoff, onAction, saving, error, onReload, children }) {
   const [courierName, setCourierName] = useState('');
   const { state, booking, canKeepBooking } = pickup;
   const heading = headings[state];
@@ -23,6 +23,10 @@ export default function CourierPickupPanel({ pickup, onAction, saving, error, on
       </label>
       <p className="text-xs text-slate-600">Confirm after the courier agrees to collect.</p>
       <button type="button" className={actionClass} disabled={saving || Boolean(error) || !courierName.trim()} onClick={() => onAction({ action: 'book', courierName })}>Confirm pickup booked</button>
+      {allowHandoff && <button type="button" className={actionClass} disabled={saving || Boolean(error) || !courierName.trim()} onClick={() => {
+        if (window.confirm('Has ' + courierName.trim() + ' confirmed the booking and physically taken the complete carton?'))
+          onAction({ action:'bookDepart', courierName });
+      }}>Confirm booking and handoff</button>}
     </div>}
     {booking && state !== 'needs_pickup' && <div className="space-y-2">
       <p className="break-words text-sm text-slate-700">{booking.courierName} · Booked by {booking.bookedByName} · {timestamp.format(new Date(booking.bookedAt))}</p>

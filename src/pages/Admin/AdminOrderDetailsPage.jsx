@@ -401,6 +401,9 @@ export default function AdminOrderDetailsPage() {
     deliverLockReason = "Reserve all items before delivery.";
   }
   if (order?.packingSentAt && !order?.packedAt) deliverLockReason = "Worker must mark this order Packed before delivery.";
+  if (order?.fulfillment && orderStatus === 'Shipping' && !goodsHeld && !order.fulfillment.ready) {
+    deliverLockReason = 'Confirm preparation before handoff.';
+  }
   const canDeliver = deliverLockReason === "";
   const needsAllocationCheck =
     orderStatus === "Shipping" || orderStatus === "Delivered" || isCancelled;
@@ -988,7 +991,7 @@ export default function AdminOrderDetailsPage() {
           </div> : orderStatus === 'Shipping' && !isStockFinalized && reservedAllocations.length > 0 && (!goodsHeld || goodsReturned) &&
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => setReturnPrompt('stock')} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 text-sm font-semibold ring-1 ring-slate-300"><FiArchive aria-hidden="true" />Start return to slots</button>
-              {goodsReturned && <button type="button" onClick={() => setStockReturnTarget('reservations')} className="inline-flex min-h-11 items-center rounded-xl bg-white px-3 text-sm font-semibold ring-1 ring-slate-300">Change reservations</button>}
+              {goodsReturned && !order.fulfillment && <button type="button" onClick={() => setStockReturnTarget('reservations')} className="inline-flex min-h-11 items-center rounded-xl bg-white px-3 text-sm font-semibold ring-1 ring-slate-300">Change reservations</button>}
             </div>}
           <AdminOrderAllocation
             orderId={orderId}

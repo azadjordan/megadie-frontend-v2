@@ -70,14 +70,14 @@ function friendlyApiError(err, fallback = "Something went wrong.") {
 function ActionNeededStrip({ activeWork = 'all', counts, isLoading, isFetching, onSelect }) {
   const countColor = (key) => {
     if (!isLoading && counts?.[key] > 0) {
-      if (key === 'needsAdmin') return 'bg-rose-100 text-rose-800';
+      if (key === 'needsAdmin' || key === 'deliveryAttention') return 'bg-rose-100 text-rose-800';
       if (key === 'courierPickup' || key === 'needsStockCheck') return 'bg-amber-100 text-amber-900';
     }
     return activeWork === key ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700';
   };
   return <nav aria-label="Order shortcuts" className="space-y-2">
     <div className="flex flex-wrap gap-x-5 gap-y-1 border-b border-slate-200">
-      {ORDER_WORK_QUEUE_ITEMS.map(item => <button key={item.key} type="button" aria-pressed={activeWork === item.key} onClick={() => onSelect(item.key)} title={item.title} className={'-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 py-2 text-[13px] font-semibold ' + (activeWork === item.key ? 'border-blue-600 text-blue-800' : 'border-transparent text-slate-600 hover:text-slate-900')}>
+      {ORDER_WORK_QUEUE_ITEMS.filter(item => item.key !== 'deliveryAttention' || counts?.fulfillmentEnabled).map(item => <button key={item.key} type="button" aria-pressed={activeWork === item.key} onClick={() => onSelect(item.key)} title={item.title} className={'-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 py-2 text-[13px] font-semibold ' + (activeWork === item.key ? 'border-blue-600 text-blue-800' : 'border-transparent text-slate-600 hover:text-slate-900')}>
         {item.label}<span className={'rounded-md px-1.5 py-0.5 text-xs tabular-nums ' + countColor(item.key)}>{isLoading || !Number.isFinite(counts?.[item.key]) ? '—' : counts[item.key]}</span>
       </button>)}
     </div>
@@ -106,6 +106,7 @@ const ORDER_WORK_QUEUE_ITEMS = [
   { key: 'needsAdmin', label: 'Worker help', title: 'Active worker requests for admin help.' },
   { key: 'preparation', label: 'Preparation', title: 'Orders awaiting preparation, reservations or packing.' },
   { key: 'toInvoice', label: 'To invoice', title: 'Orders whose recommended next step is creating an invoice.' },
+  { key: 'deliveryAttention', label: 'Delivery needs attention', title: 'Orders with missing decisions, unavailable drivers or blocked handoffs.' },
   { key: 'courierPickup', label: 'Courier pickup', title: 'Orders that need a delivery method, a courier booking, or a booking review.' },
   { key: 'toDeliver', label: 'To deliver', title: 'Orders ready for handoff or awaiting customer receipt.' },
   { key: 'returns', label: 'Returns', title: 'Returns in progress, needing help, or ready for the next admin action.' },
@@ -391,6 +392,14 @@ export default function AdminOrdersPage() {
     try {
       setWorkerLoadingId(order._id);
       const response = await getWorkerSheet(order._id, false).unwrap();
+      if (order.fulfillment) {
+        const sheet = response.data;
+        if (!sheet || sheet.problems?.length || sheet.status !== 'Shipping' || sheet.packedAt || sheet.sentAt || !sheet.manualPreparationAt)
+          return toast.warning('Review manual preparation before copying.');
+        await copyTextToClipboard(buildWorkerOrderShareText(sheet));
+        toast.success('Manual packing message copied.');
+        return;
+      }
       showWorkerDialog(response.data);
     } catch (err) {
       toast.error(friendlyApiError(err, "Could not load preparation and delivery details."));
