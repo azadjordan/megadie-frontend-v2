@@ -39,11 +39,42 @@ function EvidencePhoto({ photoId, number }) {
 
   if (failed) return <button type="button" className={packingSecondary} onClick={() => { setFailed(false); setRetry(value => value + 1); }}>Retry photo {number}</button>;
   if (!source) return <span role="status" className="text-sm text-slate-500">Loading photo {number}…</span>;
-  return <button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}
+  return <>
+    <button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}
     aria-label={(expanded ? 'Minimize' : 'View') + ' photo ' + number}
     className={'overflow-hidden rounded-lg border border-slate-200 bg-slate-50 ' + (expanded ? 'basis-full' : 'h-16 w-20')}>
     <img src={source} alt={'Worker completion photo ' + number} className={expanded ? 'mx-auto max-h-[65vh] max-w-full object-contain' : 'h-full w-full object-cover'} />
-  </button>;
+    </button>
+    {expanded && <a href={source} download={'photo-' + number + '.jpg'} className={packingSecondary}>Download photo {number}</a>}
+  </>;
+}
+
+const titles = { products: 'Products and quantities', carton: 'Packed carton', pickup_location: 'Pickup location at packing', delivery: 'Delivery photo' };
+
+function CompletionPhotos({ event, shareable }) {
+  const proof = event.evidence;
+  const groups = proof?.categories?.length ? Object.keys(titles) : ['legacy'];
+  return <>
+    {groups.map(category => {
+      const photos = proof?.photos.map((id, i) => ({ id, number: i + 1 }))
+        .filter(({ number }) => category === 'legacy' || proof.categories[number - 1] === category);
+      if (!photos?.length) return null;
+      return <div key={category} className="space-y-1">
+        <p className="text-sm font-medium">{titles[category] || (event.stage === 'packed' ? 'Packing photos' : 'Delivery photos')}</p>
+        <div className="flex flex-wrap gap-2">{photos.map(({ id, number }) =>
+          <EvidencePhoto key={id} photoId={id} number={number} />)}</div>
+      </div>;
+    })}
+    {Object.entries(proof?.missing || {}).map(([key, reason]) =>
+      <p key={key} className="break-words text-sm text-amber-900">{titles[key]} · No photo · {reason}</p>)}
+    {event.pickupUpdates?.map(({ at, actor, photoId }, i) =>
+      <div key={photoId || at + i} className="space-y-1 border-t border-slate-100 pt-2 text-sm">
+        <p className="font-medium">{shareable?.some(item => item.photoId === photoId) ? 'Current pickup location' : 'Pickup location update'}</p>
+        <p className="text-slate-600">{[actor, formatDate(at)].filter(Boolean).join(' · ')}</p>
+        {photoId ? <div className="flex flex-wrap gap-2"><EvidencePhoto photoId={photoId} number={(proof?.photos.length || 0) + i + 1} /></div>
+          : <p>Photo expired</p>}
+      </div>)}
+  </>;
 }
 
 export function OrderEvidenceButton({ orderId, hasWorkerWork, onOpen }) {
@@ -87,12 +118,11 @@ export default function OrderEvidence({ orderId, orderNumber }) {
             </div>
             <p className="text-sm text-slate-600">{[event.worker, formatDate(event.completedAt)].filter(Boolean).join(' · ')}</p>
             {event.actor && event.actor !== event.worker && <p className="text-sm text-slate-600">Recorded by {event.actor}</p>}
-            {event.evidence?.mode === 'unavailable' && <p className="text-sm font-medium text-slate-700">No photo</p>}
+            {event.evidence?.mode === 'unavailable' && !event.evidence.missing && <p className="text-sm font-medium text-slate-700">No photo</p>}
             {event.evidence?.mode === 'expired' && <p className="text-sm font-medium text-slate-700">Photo expired</p>}
             {!event.evidence && <p className="text-sm text-slate-500">No evidence recorded</p>}
-            {Boolean(event.evidence?.photos.length) && <div className="flex flex-wrap gap-2">{event.evidence.photos.map((photoId, index) =>
-              <EvidencePhoto key={photoId} photoId={photoId} number={index + 1} />)}</div>}
-            {event.evidence?.note && <p className="whitespace-pre-wrap break-words text-sm text-slate-800">{event.evidence.note}</p>}
+            <CompletionPhotos event={event} shareable={data.shareable} />
+            {event.evidence?.note && (event.evidence.missing?.products !== event.evidence.note || event.evidence.missing?.carton !== event.evidence.note) && <p className="whitespace-pre-wrap break-words text-sm text-slate-800">{event.evidence.note}</p>}
           </div>
         </li>;
       })}</ol>}

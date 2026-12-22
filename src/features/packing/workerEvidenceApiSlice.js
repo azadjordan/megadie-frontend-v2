@@ -5,10 +5,11 @@ const attemptPath = ({ orderId, stage, attemptId }) => `/packing/evidence/${orde
 const workerEvidenceApiSlice = apiSlice.injectEndpoints({
   endpoints: builder => ({
     uploadWorkerPhoto: builder.mutation({
-      query: ({ file, revision, ...attempt }) => ({
-        url: attemptPath(attempt), params: { revision }, method: 'POST',
+      query: ({ file, revision, photoRevision, ...attempt }) => ({
+        url: attemptPath(attempt), params: { revision, photoRevision }, method: 'POST',
         body: new Blob([file], { type: 'application/octet-stream' }), timeout: 45000,
       }),
+      invalidatesTags: (_result, _error, { stage }) => stage === 'pickup' ? ['WorkerWork'] : [],
     }),
     getWorkerEvidenceAttempt: builder.query({
       query: attempt => ({ url: attemptPath(attempt), timeout: 10000 }),

@@ -1,3 +1,6 @@
+import { toast } from 'react-toastify';
+import ProofPhotos from './ProofPhotos';
+import { useUploadWorkerPhotoMutation } from '../../features/packing/workerEvidenceApiSlice';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiArrowRight, FiBox, FiCheckCircle, FiClock, FiRefreshCw, FiTruck } from 'react-icons/fi';
@@ -5,7 +8,7 @@ import WorkerBackLink from './WorkerBackLink';
 import PackingDialog from './PackingDialog';
 import OrderEvidence from '../admin/OrderEvidence';
 import { useGetWorkerWorkQuery } from '../../features/packing/workApiSlice';
-import { packingCartonReference, packingSecondary, workerPrimary } from '../../utils/packing';
+import { packingError, packingCartonReference, packingSecondary, workerPrimary } from '../../utils/packing';
 import RecordedContents from './RecordedContents';
 import useWorkClock from '../../hooks/useWorkClock';
 
@@ -13,6 +16,42 @@ const workerPeriods = [['today', 'Today'], ['yesterday', 'Yesterday'], ['dayBefo
 const adminPeriods = [['today', 'Today'], ['yesterday', 'Yesterday'], ['last7', 'Last 7 days']];
 const formatDate = value => new Date(value).toLocaleString(undefined, { timeZone: 'Asia/Dubai', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const evidenceLabels = { photos: 'Photo saved', unavailable: 'No photo', expired: 'Photo expired' };
+
+function PickupPhotoAction({ card }) {
+  const [draft, setDraft] = useState(null);
+  const [error, setError] = useState('');
+  const [upload, { isLoading }] = useUploadWorkerPhotoMutation();
+  const label = card.pickupPhoto.exists ? 'Update pickup photo' : 'Add pickup photo';
+  async function save() {
+    if (isLoading || !draft.photos.length) return;
+    const photo = draft.photos[0];
+    try {
+      await upload({ orderId: card.orderId, stage: 'pickup', attemptId: photo.id,
+        revision: draft.revision, photoRevision: draft.photoRevision, file: photo.file }).unwrap();
+      toast.success('Pickup photo saved.');
+      setDraft(null);
+    } catch (err) {
+      if ([403, 404, 409].includes(err.status)) {
+        toast.error('This order changed. Check Packed orders again.');
+        setDraft(null);
+      } else setError(packingError(err));
+    }
+  }
+  return <>
+    <button type="button" className={packingSecondary + ' mt-3'} onClick={() => {
+      setError('');
+      setDraft({ label, ...card.pickupPhoto, photos: [] });
+    }}>{label}</button>
+    {draft && <PackingDialog title={draft.label} busy={isLoading} onClose={() => setDraft(null)}
+      footer={<button type="button" className={workerPrimary + ' w-full'} disabled={isLoading || !draft.photos.length}
+        onClick={save}>{isLoading ? 'Saving…' : 'Save pickup photo'}</button>}>
+      <p className="mb-3 font-semibold">Carton {packingCartonReference(card)}</p>
+      <ProofPhotos category="pickup_location" disabled={isLoading} photos={draft.photos}
+        onChange={photos => { setDraft({ ...draft, photos }); setError(''); }} />
+      {error && <p role="alert" className="mt-2 text-sm text-rose-800">{error}</p>}
+    </PackingDialog>}
+  </>;
+}
 
 export function WorkCard({ card, onEvidence, showPickedByDefault = false }) {
   const latest = card.work[0];
@@ -25,6 +64,7 @@ export function WorkCard({ card, onEvidence, showPickedByDefault = false }) {
     <ul className="mt-3 space-y-1 text-sm text-slate-600">{card.work.map((work, i) => <li key={i}>{work.type === 'delivered' ? 'Delivered' : 'Packed'} · {formatDate(work.completedAt)}
       {evidenceLabels[work.evidenceMode] && <span> · {evidenceLabels[work.evidenceMode]}</span>}
     </li>)}</ul>
+    {!onEvidence && card.pickupPhoto && <PickupPhotoAction card={card} />}
     {onEvidence && <button type="button" className={packingSecondary + ' mt-3'} onClick={() => onEvidence({ orderId: card.orderId })}>View photos &amp; notes</button>}
     <details open={showPickedByDefault && Array.isArray(card.pickedFrom) || undefined} className="mt-4 border-t border-slate-100 pt-2"><summary className="min-h-11 cursor-pointer content-center text-sm font-semibold text-indigo-700">{Array.isArray(card.pickedFrom) ? 'View items & picked slots' : 'View items'} · {card.totalItems ?? card.items.length} {(card.totalItems ?? card.items.length) === 1 ? 'item' : 'items'} · {units} {units === 1 ? 'unit' : 'units'}</summary>
       {card.work.length > 1 && <p className="mb-2 text-xs text-slate-500">Contents recorded when last {latest.type}.</p>}

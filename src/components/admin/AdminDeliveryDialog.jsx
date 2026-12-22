@@ -1,3 +1,4 @@
+import PickupPhotos from './PickupPhotos';
 import FulfillmentDialog from './FulfillmentDialog';
 import { useRef, useState } from 'react';
 import { toast } from 'react-toastify';
@@ -211,6 +212,7 @@ export default function AdminDeliveryDialog({ orderId, onClose, initialSection =
         {plan && pickup?.state === 'review_booking' && section !== 'booking' &&
           <button className={packingSecondary} disabled={busy} onClick={() => goTo('booking')}>Review outstanding courier booking</button>}
         {renderSection()}
+        {active && order.packedAt && !out && order.hasWorkerWork && <PickupPhotos key={orderId} orderId={orderId} />}
         {plan && section === 'plan' && canShare &&
           <button className={packingSecondary} disabled={busy || refreshing} onClick={copyCourierMessage}>
             {needsDetails ? 'Review courier details' : 'Copy courier message'}

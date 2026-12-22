@@ -237,6 +237,7 @@ function display(label, detail = '', tone = 'neutral', icon = 'waiting') {
 
 const packingEvidenceLabels = {
   photos: 'Photo attached',
+  partial: 'Missing photo · reason recorded',
   unavailable: 'No photo · reason recorded',
   expired: 'Photo expired',
   none: 'No proof recorded',
