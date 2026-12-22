@@ -1,3 +1,4 @@
+import InventoryProgress from './InventoryProgress';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FiMoreHorizontal, FiRefreshCw } from 'react-icons/fi';
@@ -32,6 +33,7 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
   const [dismissed, setDismissed] = useState(null);
   const undoButton = useRef(null);
   const hasSuggestions = data?.workflow === 'organize' && Array.isArray(data?.routes);
+  const progress = online && !error ? data?.progress : null;
   const ongoing = ['active', 'paused'].includes(data?.active?.state);
   const editable = online && !error && Boolean(data?.enabled) && hasSuggestions && !ongoing;
   const menuBusy = !editable || skipState.isLoading || restoreState.isLoading;
@@ -93,6 +95,7 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
   }
 
   return <div className="mx-auto max-w-xl space-y-6">
+    {progress && <InventoryProgress {...progress} label="Daily movements" />}
     {data?.active && <OpenMakeSpaceMove job={data.active} />}
     {!data && isFetching && <p role="status" className="text-sm text-slate-500">Checking current stock…</p>}
     {!online && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">Offline. Reconnect to review current suggestions.</p>}
@@ -116,8 +119,8 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
       {!error && !hasSuggestions && <p role="alert" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
         Could not load suggestions. Try Refresh suggestions.
       </p>}
-      {!error && hasSuggestions && data.routes.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
-        {data.dismissedAll ? 'Today’s suggestions are hidden.' : 'No suggested moves right now.'}
+      {online && !error && hasSuggestions && data.routes.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+        {data.dismissedAll ? 'Today’s suggestions are hidden.' : 'No suitable moves right now. Check again later.'}
       </p>}
       {hasSuggestions && data.routes.map(route => <article key={route.source.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div>

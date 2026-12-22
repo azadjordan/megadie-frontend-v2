@@ -1,3 +1,4 @@
+import InventoryProgress from './InventoryProgress';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch, FiRefreshCw } from 'react-icons/fi';
@@ -44,22 +45,12 @@ export default function CheckSlotsPage({ online }) {
     <p role={query.isError ? 'alert' : 'status'}>{query.isError ? moveError(query.error) : 'Loading slot inspections…'}</p>
     {query.isError && <button className={packingSecondary} onClick={query.refetch}>Retry</button>}
   </div>;
-  const progress = Math.min(100, data.todayCount / data.target * 100);
   return <div className="mx-auto max-w-xl space-y-4">
     <div className="flex items-center justify-between">
       <h2 className="text-xl font-semibold">Check Slots</h2>
       <button type="button" className={packingSecondary} disabled={busy} onClick={query.refetch} aria-label="Refresh slots"><FiRefreshCw className={query.isFetching ? 'animate-spin' : ''} /></button>
     </div>
-    <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-medium text-slate-600">Today's progress</h3>
-        <strong className="text-lg tabular-nums">{data.todayCount} / {data.target}</strong>
-      </div>
-      <div className="h-2 rounded-full bg-slate-100" role="progressbar" aria-label="Daily inspections" aria-valuemin={0} aria-valuemax={data.target} aria-valuenow={Math.min(data.todayCount, data.target)}>
-        <div className="h-full rounded-full bg-emerald-500" style={{ width: progress + '%' }} />
-      </div>
-      {data.todayCount >= data.target && <p className="text-sm text-emerald-700">Today's target reached.</p>}
-    </section>
+    {online && !query.isError && <InventoryProgress completed={data.todayCount} target={data.target} label="Daily inspections" />}
     {data.active && <section className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
       <div><h3 className="font-semibold">Inspection in progress</h3><p className="text-sm text-slate-600">{data.active.shelves.map(shelf => shelf.label).join(', ')}</p></div>
       <Link className={workerPrimary + ' w-full'} to={data.active.organizeJob ? '/packing/make-space/' + data.active.organizeJob : '/packing/check-slots/' + data.active.id}>Continue inspection</Link>

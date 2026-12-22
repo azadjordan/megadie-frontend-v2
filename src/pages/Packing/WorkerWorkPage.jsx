@@ -35,6 +35,14 @@ export default function WorkerWorkPage() {
   const online = useSyncExternalStore(subscribePackingNetwork, () => navigator.onLine, () => true);
   const todoCount = online && query.isSuccess ? query.data?.groups.todo.pagination.total ?? 0 : 0;
   const suggestionCount = online && !overview.isError ? overview.currentData?.routes?.length ?? 0 : 0;
+  const inventory = online && !overview.isError && canMakeSpace ? overview.currentData : null;
+  const checks = inventory?.inspections;
+  const moves = inventory?.progress;
+  const checkProgress = checks && (checks.completed >= checks.target ? 'Completed' : checks.completed + ' / ' + checks.target + ' checked');
+  const moveProgress = ongoing ? 'Move in progress' : moves && (moves.target === 0 ? 'Optional today' :
+    moves.completed >= moves.target ? 'Completed' :
+    !suggestionCount ? (inventory.dismissedAll ? 'Suggestions hidden' : 'No moves available') :
+    moves.completed + ' / ' + moves.target + (moves.target === 1 ? ' move' : ' moves'));
   const tabDescription = useId();
   const returnTo = '/packing' + (params.toString() ? '?' + params.toString() : '');
   const scrollKey = 'worker-work-scroll:' + userId + ':' + location.search;
@@ -97,9 +105,8 @@ export default function WorkerWorkPage() {
     { key: 'active', label: 'Active orders', to: '/packing' + (activeSearch ? '?' + activeSearch : ''), selected: active,
       badge: todoCount || null, description: todoCount > 0 ? todoCount + (todoCount === 1 ? ' order needs' : ' orders need') + ' your action' : '' },
     ...(canMakeSpace || makeSpace ? [{ key: 'make-space', label: 'Organize Stock', to: '/packing/make-space', selected: makeSpace,
-      badge: ongoing ? 'In progress' : suggestionCount || null,
-      description: ongoing ? 'Move in progress' : suggestionCount > 0 ? suggestionCount + ' suggested ' + (suggestionCount === 1 ? 'move' : 'moves') : '' }] : []),
-    ...(canCheckSlots ? [{ key: 'check-slots', label: 'Check Slots', to: '/packing/check-slots', selected: checkSlots }] : []),
+      progress: moveProgress }] : []),
+    ...(canCheckSlots ? [{ key: 'check-slots', label: 'Check Slots', progress: checkProgress, to: '/packing/check-slots', selected: checkSlots }] : []),
     { key: 'recent', label: 'Recent orders', to: '/packing?' + createSearchParams({ ...pages, tab: 'recent' }), selected: recent },
   ];
   return <div className="space-y-6">
@@ -109,17 +116,22 @@ export default function WorkerWorkPage() {
         tabs.some(tab => keys.includes(tab.key)) && <div key={group} role="group" aria-label={group}>
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{group}</p>
         <div className="flex rounded-xl border border-slate-200 bg-white p-1">
-      {keys.map(tabKey => tabs.find(tab => tab.key === tabKey)).filter(Boolean).map(({ key, label, to, selected, badge, description }) => <Link key={key} to={to}
+      {keys.map(tabKey => tabs.find(tab => tab.key === tabKey)).filter(Boolean).map(({ key, label, to, selected, badge, description, progress }) => <Link key={key} to={to} aria-label={label}
         ref={key === 'active' ? activeTab : undefined} aria-current={selected ? 'page' : undefined}
-        aria-describedby={description ? tabDescription + key : undefined}
+        aria-describedby={description || progress ? tabDescription + key : undefined}
         className={'inline-flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-center gap-1 rounded-lg px-1 text-center text-sm font-semibold ' + (selected ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100')}>
         <span>{label}</span>
         {badge && <span aria-hidden="true" className={'rounded-md px-1.5 py-0.5 text-xs tabular-nums ' + (key === 'active' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-700')}>{badge}</span>}
+        {progress && <span className="basis-full text-xs font-medium tabular-nums">
+          {progress === 'Completed' && <span aria-hidden="true" className={selected ? 'text-emerald-200' : 'text-emerald-700'}>✓ </span>}
+          {progress}
+        </span>}
       </Link>)}
         </div>
       </div>)}
     </nav>
-    {tabs.filter(tab => tab.description).map(({ key, description }) => <span key={key} id={tabDescription + key} className="sr-only">{description}</span>)}
+    {tabs.filter(tab => tab.description || tab.progress).map(({ key, description, progress }) => <span key={key} id={tabDescription + key} className="sr-only">{[description, progress].filter(Boolean).join('. ')}</span>)}
+    {canMakeSpace && !makeSpace && (!online || overview.isError) && <p role="status" className="text-sm text-amber-800">Inventory progress unavailable. Refresh when connected.</p>}
     {makeSpace ? canMakeSpace ? <MakeSpaceSuggestionsPage overview={overview} online={online} /> :
       <p role="status" className="text-sm text-slate-600">{query.isLoading ? 'Loading Organize Stock…' : 'Organize Stock is unavailable.'}</p> :
       checkSlots ? canCheckSlots ? <CheckSlotsPage online={online} /> : <p className="text-sm text-slate-600">Worker access required.</p> :
