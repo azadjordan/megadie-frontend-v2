@@ -93,6 +93,9 @@ function InspectionJob({ id, storageKey }) {
     {job.state === 'completed' && <section className="space-y-4 rounded-2xl border border-emerald-200 bg-white p-5">
       <div className="flex items-center gap-3 text-emerald-800"><FiCheckCircle className="h-8 w-8 shrink-0" />
         <h1 className="text-xl font-bold">{label} checked successfully</h1></div>
+      {job.shelves.filter(shelf => shelf.overCapacity).map(shelf => (
+        <p key={shelf.slotId} className="text-sm text-amber-800">{shelf.label} is above its estimated capacity. Your count was saved. Check that everything fits safely.</p>
+      ))}
       <p className="text-sm text-slate-600">{job.shelves.reduce((sum, shelf) => sum + shelf.correctionCount, 0)} corrections saved.</p>
       {progress.currentData && <p className="font-semibold">Today's progress — {progress.currentData.todayCount} / {progress.currentData.target}</p>}
       <Link className={workerPrimary + ' w-full'} to={destination}>Check next slot</Link>

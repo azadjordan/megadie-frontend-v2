@@ -1,6 +1,16 @@
 // src/features/slotItems/slotItemsApiSlice.js
 import { apiSlice } from "../../app/apiSlice";
 
+const manualPlacement = (url) => async (body, _api, _options, baseQuery) => {
+  const result = await baseQuery({ url, method: "POST", body });
+  const warning = result.error?.data;
+  if (result.error?.status !== 409 || !warning?.capacityWarning) return result;
+  if (!window.confirm(warning.message)) {
+    return { error: { status: 409, data: { message: "Cancelled. No stock was changed." } } };
+  }
+  return baseQuery({ url, method: "POST", body: { ...body, confirmCapacity: warning.capacityWarning } });
+};
+
 export const slotItemsApiSlice = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
     getSlotItemsByProduct: builder.query({
@@ -31,11 +41,7 @@ export const slotItemsApiSlice = apiSlice.injectEndpoints({
       ],
     }),
     adjustSlotItem: builder.mutation({
-      query: (body) => ({
-        url: "/slot-items/adjust",
-        method: "POST",
-        body,
-      }),
+      queryFn: manualPlacement("/slot-items/adjust"),
       invalidatesTags: (_result, _error, arg) => [
         { type: "SlotItem", id: arg?.productId },
         { type: "SlotItem", id: `slot-${arg?.slotId}` },
@@ -46,11 +52,7 @@ export const slotItemsApiSlice = apiSlice.injectEndpoints({
       ],
     }),
     adjustSlotItemsBulk: builder.mutation({
-      query: (body) => ({
-        url: "/slot-items/adjust-bulk",
-        method: "POST",
-        body,
-      }),
+      queryFn: manualPlacement("/slot-items/adjust-bulk"),
       invalidatesTags: (_result, _error, arg) => {
         const productIds = Array.isArray(arg?.items)
           ? arg.items
@@ -90,11 +92,7 @@ export const slotItemsApiSlice = apiSlice.injectEndpoints({
       ],
     }),
     moveSlotItems: builder.mutation({
-      query: (body) => ({
-        url: "/slot-items/move",
-        method: "POST",
-        body,
-      }),
+      queryFn: manualPlacement("/slot-items/move"),
       invalidatesTags: (_result, _error, arg) => [
         { type: "SlotItem", id: `slot-${arg?.fromSlotId}` },
         { type: "SlotItem", id: `slot-${arg?.toSlotId}` },

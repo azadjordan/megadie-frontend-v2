@@ -62,10 +62,7 @@ export const slotsApiSlice = apiSlice.injectEndpoints({
         method: "POST",
         params,
       }),
-      invalidatesTags: [
-        { type: "Slot", id: "LIST" },
-        { type: "Slot", id: "SUMMARY" },
-      ],
+      invalidatesTags: ["Slot", "SlotItem", "MakeSpace", "SlotInspection"],
     }),
   }),
 });

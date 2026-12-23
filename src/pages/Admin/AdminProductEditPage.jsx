@@ -1,3 +1,4 @@
+import { storageProfile } from "../../utils/ribbonStorage";
 import { productVariantOptions } from "../../utils/productVariants";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -251,6 +252,7 @@ export default function AdminProductEditPage() {
     );
   }, [categories, form.categoryId]);
 
+  const automatic = storageProfile(metaData?.ribbonStorage, selectedCategory, form);
   const sizeOptions = sizes;
 
   const previewPayload = useMemo(
@@ -357,13 +359,18 @@ export default function AdminProductEditPage() {
   ]);
 
   const updateField = (key, value) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => ({
+      ...prev,
+      ...(automatic && ["categoryId", "size", "packingUnit"].includes(key) ? { cbm: "" } : {}),
+      [key]: value,
+    }));
     setFieldErrors((prev) => ({ ...prev, [key]: "" }));
   };
 
   const handleProductTypeChange = (value) => {
     setForm((prev) => ({
       ...prev,
+      ...(automatic ? { cbm: "" } : {}),
       productType: value,
       categoryId: "",
       variant: value === 'Double Face Tape' ? 'Plastic Core' : prev.variant,
@@ -410,7 +417,7 @@ export default function AdminProductEditPage() {
     if (moqValue !== null && moqValue < 1) {
       errors.moq = "MOQ must be 1 or higher.";
     }
-    const cbmValue = normalizeNumber(form.cbm);
+    const cbmValue = automatic?.cbm ?? normalizeNumber(form.cbm);
     if (cbmValue === null) {
       errors.cbm = "CBM is required.";
     } else if (cbmValue < 0) {
@@ -501,7 +508,7 @@ export default function AdminProductEditPage() {
 
     const moqValue = normalizeNumber(form.moq);
     if (moqValue !== null) payload.moq = moqValue;
-    const cbmValue = normalizeNumber(form.cbm);
+    const cbmValue = automatic?.cbm ?? normalizeNumber(form.cbm);
     if (cbmValue !== null) payload.cbm = cbmValue;
     const featuredRankValue = normalizeNumber(form.featuredRank);
     if (featuredRankValue !== null) payload.featuredRank = featuredRankValue;
@@ -915,12 +922,16 @@ export default function AdminProductEditPage() {
                 <input
                   type="number"
                   min="0"
-                  step="0.01"
-                  value={form.cbm}
+                  step="any"
+                  readOnly={Boolean(automatic)}
+                  value={automatic ? Number(automatic.cbm.toPrecision(10)) : form.cbm}
                   onChange={(e) => updateField("cbm", e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
                   required
                 />
+                {automatic && (
+                  <p className="mt-1 text-xs text-slate-600">Automatic · {automatic.count} rolls per carton</p>
+                )}
                 {fieldErrors.cbm ? (
                   <div className="mt-1 text-xs text-rose-600">
                     {fieldErrors.cbm}
@@ -1094,7 +1105,7 @@ export default function AdminProductEditPage() {
                 </div>
                 <div className="mt-2 space-y-1">
                   <div>MOQ: {form.moq || "-"}</div>
-                  <div>CBM: {form.cbm || "-"}</div>
+                  <div>CBM: {automatic ? Number(automatic.cbm.toPrecision(10)) : form.cbm || "-"}</div>
                   <div>Active: {form.isActive ? "Yes" : "No"}</div>
                   <div>Available: {form.isAvailable ? "Yes" : "No"}</div>
                   <div>Featured: {form.isFeatured ? "Yes" : "No"}</div>

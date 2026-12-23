@@ -226,7 +226,7 @@ export default function AdminInventorySlotsPage() {
       const updated = response?.data?.updated ?? 0;
       const targetStore = response?.data?.store || "all stores";
       setOccupancyMessage(
-        `Rebuilt occupancy for ${targetStore} (${updated} slots).`
+        `Rebuilt occupancy for ${targetStore} (${updated} slots).${response?.data?.skipped ? ` Skipped ${response.data.skipped} held slots.` : ""}`
       );
     } catch (err) {
       setOccupancyError(
@@ -538,8 +538,8 @@ export default function AdminInventorySlotsPage() {
                   <div className="mt-3 flex flex-col gap-1">
                     <div className="flex items-center justify-between text-[11px] text-slate-500">
                       <span>
-                        {formatNumber(meta.occupiedCbm)} /{" "}
-                        {formatNumber(meta.capacityCbm)} CBM
+                        {formatNumber(meta.occupiedCbm, 8)} /{" "}
+                        {formatNumber(meta.capacityCbm, 8)} CBM
                       </span>
                       <div className="flex items-center gap-1">
                         <span
@@ -616,8 +616,8 @@ export default function AdminInventorySlotsPage() {
                           <div className="flex w-40 flex-col gap-1">
                             <div className="flex items-center justify-between text-[11px] text-slate-500">
                               <span>
-                                {formatNumber(meta.occupiedCbm)} /{" "}
-                                {formatNumber(meta.capacityCbm)} CBM
+                                {formatNumber(meta.occupiedCbm, 8)} /{" "}
+                                {formatNumber(meta.capacityCbm, 8)} CBM
                               </span>
                               <div className="flex items-center gap-1">
                                 <span

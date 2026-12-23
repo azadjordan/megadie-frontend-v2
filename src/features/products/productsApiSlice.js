@@ -92,6 +92,7 @@ export const productsApiSlice = apiSlice.injectEndpoints({
         body,
       }),
       invalidatesTags: (result, error, arg) => [
+        'Slot', 'SlotItem', 'MakeSpace', 'SlotInspection',
         { type: 'Product', id: arg.id },
         { type: 'Product', id: 'LIST' },
         { type: 'InventoryProduct', id: 'LIST' },

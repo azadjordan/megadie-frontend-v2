@@ -207,7 +207,7 @@ export default function AdminSlotDetailsPage() {
   const summaryCards = [
     { label: "SKUs", value: formatQty(slotItems.length) },
     { label: "Total qty", value: formatQty(totalQty) },
-    { label: "Used CBM", value: formatNumber(slotOccupiedCbm) },
+    { label: "Used CBM", value: formatNumber(slotOccupiedCbm, 8) },
     { label: "Updated", value: formatDate(slot?.updatedAt) },
   ];
 
@@ -757,7 +757,7 @@ export default function AdminSlotDetailsPage() {
             <div className="mt-2 text-sm text-slate-700">
               Slot CBM:{" "}
               <span className="font-semibold text-slate-900">
-                {formatNumber(slot?.cbm)}
+                {formatNumber(slot?.cbm, 8)}
               </span>
             </div>
             <div className="text-sm text-slate-700">
@@ -768,7 +768,7 @@ export default function AdminSlotDetailsPage() {
                   isOverCapacity ? "text-rose-600" : "text-slate-900",
                 ].join(" ")}
               >
-                {formatNumber(slotOccupiedCbm)} ({formatPercent(slotFillPercent)})
+                {formatNumber(slotOccupiedCbm, 8)} ({formatPercent(slotFillPercent)})
               </span>
               {isOverCapacity ? (
                 <span className="ml-2 inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-600">
@@ -996,7 +996,7 @@ export default function AdminSlotDetailsPage() {
                           ) : null}
                         </td>
                         <td className="px-4 py-3 text-right tabular-nums">
-                          {formatNumber(item.cbm, 3)}
+                          {formatNumber(item.cbm, 8)}
                         </td>
                         <td className="px-4 py-3 text-right text-xs text-slate-500">
                           {formatDate(item.updatedAt)}
