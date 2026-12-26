@@ -34,15 +34,7 @@ export default function WorkerWorkPage() {
   const ongoing = ['active', 'paused'].includes(overview.currentData?.active?.state);
   const online = useSyncExternalStore(subscribePackingNetwork, () => navigator.onLine, () => true);
   const todoCount = online && query.isSuccess ? query.data?.groups.todo.pagination.total ?? 0 : 0;
-  const suggestionCount = online && !overview.isError ? overview.currentData?.routes?.length ?? 0 : 0;
-  const inventory = online && !overview.isError && canMakeSpace ? overview.currentData : null;
-  const checks = inventory?.inspections;
-  const moves = inventory?.progress;
-  const checkProgress = checks && (checks.completed >= checks.target ? 'Completed' : checks.completed + ' / ' + checks.target + ' checked');
-  const moveProgress = ongoing ? 'Move in progress' : moves && (moves.target === 0 ? 'Optional today' :
-    moves.completed >= moves.target ? 'Completed' :
-    !suggestionCount ? (inventory.dismissedAll ? 'Suggestions hidden' : 'No moves available') :
-    moves.completed + ' / ' + moves.target + (moves.target === 1 ? ' move' : ' moves'));
+  const moveProgress = ongoing ? 'Move in progress' : '';
   const tabDescription = useId();
   const returnTo = '/packing' + (params.toString() ? '?' + params.toString() : '');
   const scrollKey = 'worker-work-scroll:' + userId + ':' + location.search;
@@ -106,7 +98,7 @@ export default function WorkerWorkPage() {
       badge: todoCount || null, description: todoCount > 0 ? todoCount + (todoCount === 1 ? ' order needs' : ' orders need') + ' your action' : '' },
     ...(canMakeSpace || makeSpace ? [{ key: 'make-space', label: 'Organize Stock', to: '/packing/make-space', selected: makeSpace,
       progress: moveProgress }] : []),
-    ...(canCheckSlots ? [{ key: 'check-slots', label: 'Check Slots', progress: checkProgress, to: '/packing/check-slots', selected: checkSlots }] : []),
+    ...(canCheckSlots ? [{ key: 'check-slots', label: 'Check Slots', to: '/packing/check-slots', selected: checkSlots }] : []),
     { key: 'recent', label: 'Recent orders', to: '/packing?' + createSearchParams({ ...pages, tab: 'recent' }), selected: recent },
   ];
   return <div className="space-y-6">

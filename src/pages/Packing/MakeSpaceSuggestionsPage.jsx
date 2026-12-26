@@ -1,22 +1,15 @@
-import InventoryProgress from './InventoryProgress';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FiMoreHorizontal, FiRefreshCw } from 'react-icons/fi';
 import PackingDialog from '../../components/packing/PackingDialog';
-import { MakeSpaceHistory, OpenMakeSpaceMove, MoveItems } from '../../components/packing/MakeSpaceWork';
+import { MakeSpaceHistory, OpenMakeSpaceMove, MoveSteps, MoveItems } from '../../components/packing/MakeSpaceWork';
 import { useCheckMakeSpaceMutation, useRestoreMakeSpaceMutation, useSkipMakeSpaceMutation, useStartMakeSpaceMutation } from '../../features/packing/makeSpaceApiSlice';
 import { packingSecondary, workerPrimary } from '../../utils/packing';
-import { moveError, newMoveRequest } from '../../utils/makeSpace';
+import { moveError, newMoveRequest, shortSlot } from '../../utils/makeSpace';
 
 function benefit(route) {
   if (route.frees && route.grouped) return 'Groups identical products and frees a slot';
   return route.frees ? 'Frees a slot' : 'Groups identical products';
-}
-
-function slotSummary(step) {
-  const units = new Set(step.items.map(item => item.unit));
-  return units.size === 1 ? `${step.items.reduce((sum, item) => sum + item.quantity, 0)} × ${step.items[0].unit}` :
-    `${step.items.length} products`;
 }
 
 export default function MakeSpaceSuggestionsPage({ overview, online }) {
@@ -33,7 +26,6 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
   const [dismissed, setDismissed] = useState(null);
   const undoButton = useRef(null);
   const hasSuggestions = data?.workflow === 'organize' && Array.isArray(data?.routes);
-  const progress = online && !error ? data?.progress : null;
   const ongoing = ['active', 'paused'].includes(data?.active?.state);
   const editable = online && !error && Boolean(data?.enabled) && hasSuggestions && !ongoing;
   const menuBusy = !editable || skipState.isLoading || restoreState.isLoading;
@@ -53,7 +45,7 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
   useEffect(() => { if (dismissed) undoButton.current?.focus(); }, [dismissed]);
 
   const choose = route => {
-    requestRef.current = { workflow: 'organize', sourceId: route.source.id, destinationId: route.steps[0].destination.id,
+    requestRef.current = { workflow: 'organize', checkVersion: 2, sourceId: route.source.id, destinationId: route.steps[0].destination.id,
       token: route.token, requestId: newMoveRequest() };
     setReview(route);
     setWarning('');
@@ -95,7 +87,6 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
   }
 
   return <div className="mx-auto max-w-xl space-y-6">
-    {progress && <InventoryProgress {...progress} label="Daily movements" />}
     {data?.active && <OpenMakeSpaceMove job={data.active} />}
     {!data && isFetching && <p role="status" className="text-sm text-slate-500">Checking current stock…</p>}
     {!online && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">Offline. Reconnect to review current suggestions.</p>}
@@ -125,9 +116,8 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
       {hasSuggestions && data.routes.map(route => <article key={route.source.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div>
           <h3 className="flex items-center gap-3 text-lg font-bold text-slate-900">
-            {route.source.label} <span className="text-indigo-600">→</span> {route.steps[0].destination.label}
+            {shortSlot(route.source.label)} <span className="text-indigo-600">→</span> {shortSlot(route.steps[0].destination.label)}
           </h3>
-          <p className="mt-1 text-sm text-slate-600">{slotSummary(route.steps[0])}</p>
           <p className="mt-1 text-sm font-medium text-emerald-700">{benefit(route)}</p>
         </div>
         <div className="flex items-center justify-between gap-2">
@@ -147,13 +137,13 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
       </article>)}
     </section>}
     {data && <MakeSpaceHistory />}
-    {review && <PackingDialog title={review.source.label + ' → ' + review.steps[0].destination.label} onClose={() => { setReview(null); setWarning(''); }} busy={startState.isLoading}
+    {review && <PackingDialog title={shortSlot(review.source.label) + ' → ' + shortSlot(review.steps[0].destination.label)} onClose={() => { setReview(null); setWarning(''); }} busy={startState.isLoading}
       footer={<button className={workerPrimary + ' w-full'} disabled={!editable || changedRoute || startState.isLoading} onClick={startMove}>{startState.isLoading ? 'Starting…' : 'Check slots'}</button>}>
       <div className="space-y-3">
-        <p className="font-medium text-emerald-700">{benefit(review)}</p>
-        <MoveItems items={review.steps[0].items} />
+        <MoveSteps source={review.source.label} destination={review.steps[0].destination.label} active={0} />
+        <MoveItems hideQuantity items={review.steps[0].items} />
         <p className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">
-          Check {review.lines} product lines across both slots. Leave everything in place until both checks are done.
+          Check {shortSlot(review.source.label)} first. Leave the rolls in place until you see “Move now”.
         </p>
         {warning && <div className="space-y-2 rounded-lg bg-amber-50 p-3"><p role="alert">{warning}</p>{changedRoute &&
           <button type="button" className={packingSecondary} onClick={refreshAfterConflict}>Refresh suggestions</button>}</div>}

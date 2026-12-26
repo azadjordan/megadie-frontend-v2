@@ -1,4 +1,3 @@
-import InventoryProgress from './InventoryProgress';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch, FiRefreshCw } from 'react-icons/fi';
@@ -50,7 +49,6 @@ export default function CheckSlotsPage({ online }) {
       <h2 className="text-xl font-semibold">Check Slots</h2>
       <button type="button" className={packingSecondary} disabled={busy} onClick={query.refetch} aria-label="Refresh slots"><FiRefreshCw className={query.isFetching ? 'animate-spin' : ''} /></button>
     </div>
-    {online && !query.isError && <InventoryProgress completed={data.todayCount} target={data.target} label="Daily inspections" />}
     {data.active && <section className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
       <div><h3 className="font-semibold">Inspection in progress</h3><p className="text-sm text-slate-600">{data.active.shelves.map(shelf => shelf.label).join(', ')}</p></div>
       <Link className={workerPrimary + ' w-full'} to={data.active.organizeJob ? '/packing/make-space/' + data.active.organizeJob : '/packing/check-slots/' + data.active.id}>Continue inspection</Link>

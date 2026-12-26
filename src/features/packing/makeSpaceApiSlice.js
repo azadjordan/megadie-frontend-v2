@@ -6,7 +6,7 @@ const data = response => response.data;
 const makeSpaceApi = apiSlice.injectEndpoints({
   endpoints: builder => ({
     getMakeSpaceOverview: builder.query({
-      query: () => '/packing/make-space',
+      query: () => '/packing/make-space?progress=0',
       transformResponse: data,
       providesTags: ['MakeSpace'],
     }),

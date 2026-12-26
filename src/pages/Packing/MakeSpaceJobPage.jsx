@@ -4,7 +4,7 @@ import { useParams } from 'react-router-dom';
 import PackingDialog from '../../components/packing/PackingDialog';
 import OrganizeStockTask from '../../components/packing/OrganizeStockTask';
 import WorkerBackLink from '../../components/packing/WorkerBackLink';
-import { MoveItems, RouteDetails } from '../../components/packing/MakeSpaceWork';
+import { MoveItems, MoveSteps, RouteDetails } from '../../components/packing/MakeSpaceWork';
 import { useGetMakeSpaceJobQuery, useUpdateMakeSpaceMutation } from '../../features/packing/makeSpaceApiSlice';
 import { packingSecondary, subscribePackingNetwork, workerPrimary } from '../../utils/packing';
 import { moveError, moveStatus, newMoveRequest } from '../../utils/makeSpace';
@@ -94,6 +94,7 @@ function WorkerMove({ id, storageKey }) {
   const [update, mutation] = useUpdateMakeSpaceMutation();
   const [pending, setPending] = useState(() => pendingRequest(storageKey));
   const [dialog, setDialog] = useState('');
+  const [authorized, setAuthorized] = useState(null);
   const [reportedPlacement, setReportedPlacement] = useState(null);
   const [error, setError] = useState('');
   const writing = useRef(false);
@@ -110,13 +111,14 @@ function WorkerMove({ id, storageKey }) {
     writing.current = true;
     setError('');
     const body = sameRequest || { ...action, requestId: newMoveRequest(), version: job.version };
-    const verifySave = ['place', 'finish', 'restore', 'complete', 'destination_only'].includes(body.action);
+    const verifySave = ['place', 'finish', 'restore', 'complete', 'destination_only', 'save_slot', 'begin'].includes(body.action);
     if (verifySave) {
       keepRequest(storageKey, body);
       setPending(body);
     }
     try {
-      await update({ id, ...body }).unwrap();
+      const saved = await update({ id, ...body }).unwrap();
+      if (body.action === 'begin' && saved?.phase === 'moving') setAuthorized(saved.version);
       keepRequest(storageKey, null);
       setPending(null);
       setDialog('');
@@ -150,10 +152,11 @@ function WorkerMove({ id, storageKey }) {
   }
 
   if (job.phase) return <div className="mx-auto max-w-xl space-y-4">
-    <WorkerBackLink to="/packing/make-space" />
+    {!(job.staged && job.state === 'active' && job.phase === 'verify' && !job.partial) && <WorkerBackLink to="/packing/make-space" />}
     <header>
-      <p className="text-sm font-semibold text-indigo-700">Organize Stock · {moveStatus(job)}</p>
-      <h1 className="text-xl font-bold">{job.source.label} → {job.originalSteps[0].destination.label}</h1>
+      <p className="text-sm font-semibold text-indigo-700">Organize Stock{(!job.staged || job.state !== 'active') && ' · ' + moveStatus(job)}</p>
+      {job.staged ? job.state === 'active' && <MoveSteps source={job.source.label}
+        destination={job.originalSteps[0].destination.label} active={job.phase === 'checking' ? (job.sourceResult ? 2 : 1) : job.phase === 'ready' ? 2 : 3} /> : <h1 className="text-xl font-bold">{job.source.label} → {job.originalSteps[0].destination.label}</h1>}
     </header>
     {!online && <p role="alert">Offline. Leave stock in place and reconnect before continuing.</p>}
     {query.isError && <button className={packingSecondary} onClick={query.refetch}>Refresh saved progress</button>}
@@ -163,7 +166,7 @@ function WorkerMove({ id, storageKey }) {
       <button className={packingSecondary} disabled={busy} onClick={() => send(null, uncertain)}>Check save and retry</button>
     </section>}
     <div className={uncertain ? 'hidden' : 'space-y-4'}>
-      <OrganizeStockTask job={job} busy={busy || !actionable} send={send}
+      <OrganizeStockTask job={job} authorized={authorized === job.version} busy={busy || !actionable} send={send}
         openDialog={mode => { setError(''); setDialog(mode); }} />
     </div>
     {dialog && <ProblemDialog step={job.phase === 'moving' ? step : null} mode={dialog} placementIndex={0}

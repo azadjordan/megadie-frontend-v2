@@ -84,7 +84,7 @@ function AdminMoveDetails({ id, onClose }) {
         <summary className="cursor-pointer font-medium">Slot inspection · {job.check.state}</summary>
         {job.check.shelves.map(shelf => <div className="rounded-xl border p-3" key={shelf.slotId}>
           <p className="font-semibold">{shelf.label} · Recorded before inspection</p><MoveItems items={shelf.expected} />
-          {job.check.state === 'completed' && <><p className="font-semibold">Physically counted</p>
+          {(shelf.completedSeparately || job.check.state === 'completed') && <><p className="font-semibold">Physically counted</p>
             {shelf.actual.length ? <MoveItems items={shelf.actual} /> : <p>Empty</p>}</>}
         </div>)}
       </details>}
@@ -93,7 +93,7 @@ function AdminMoveDetails({ id, onClose }) {
         <h3 className="font-semibold text-emerald-800">Saved in {placement.destination.label}</h3>
         <p className="text-xs text-slate-500">{dateTime(placement.at)}</p><MoveItems items={placement.items} />
       </section>)}
-      {open && job.steps.length > 0 && <section className="space-y-2">
+      {open && !job.reconcileOnly && job.steps.length > 0 && <section className="space-y-2">
         <h3 className="font-semibold text-slate-900">Placements still to record</h3><RouteDetails route={job} label="Planned for" />
       </section>}
       {job.originalSteps?.length > 0 && <details className="space-y-2"><summary className="cursor-pointer font-medium text-slate-700">Original route</summary>

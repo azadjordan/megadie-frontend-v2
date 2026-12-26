@@ -4,7 +4,7 @@ import { useParams, Link } from 'react-router-dom';
 import { FiCheckCircle } from 'react-icons/fi';
 import SlotInspectionEditor from '../../components/packing/SlotInspectionEditor';
 import WorkerBackLink from '../../components/packing/WorkerBackLink';
-import { useGetInspectionQuery, useGetInspectionOverviewQuery, useUpdateInspectionMutation } from '../../features/packing/slotInspectionApiSlice';
+import { useGetInspectionQuery, useUpdateInspectionMutation } from '../../features/packing/slotInspectionApiSlice';
 import { moveError, newMoveRequest } from '../../utils/makeSpace';
 import { workerPrimary, packingSecondary, subscribePackingNetwork } from '../../utils/packing';
 
@@ -28,7 +28,6 @@ function InspectionJob({ id, storageKey }) {
   const online = useSyncExternalStore(subscribePackingNetwork, () => navigator.onLine, () => true);
   const job = query.currentData;
   const uncertain = pending && job?.lastAttempt !== pending.requestId ? pending : null;
-  const progress = useGetInspectionOverviewQuery(undefined, { skip: job?.state !== 'completed', refetchOnMountOrArgChange: true });
   const busy = mutation.isLoading || query.isFetching || query.isError || !online;
   useEffect(() => {
     if (pending && !uncertain) savePending(storageKey, null);
@@ -96,8 +95,6 @@ function InspectionJob({ id, storageKey }) {
       {job.shelves.filter(shelf => shelf.overCapacity).map(shelf => (
         <p key={shelf.slotId} className="text-sm text-amber-800">{shelf.label} is above its estimated capacity. Your count was saved. Check that everything fits safely.</p>
       ))}
-      <p className="text-sm text-slate-600">{job.shelves.reduce((sum, shelf) => sum + shelf.correctionCount, 0)} corrections saved.</p>
-      {progress.currentData && <p className="font-semibold">Today's progress — {progress.currentData.todayCount} / {progress.currentData.target}</p>}
       <Link className={workerPrimary + ' w-full'} to={destination}>Check next slot</Link>
       <Link className={packingSecondary + ' w-full'} to="/packing">Done</Link>
     </section>}

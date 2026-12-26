@@ -6,7 +6,7 @@ const changed = result => result ? tags : [];
 const slotInspectionApi = apiSlice.injectEndpoints({
   endpoints: builder => ({
     getInspectionOverview: builder.query({
-      query: () => '/packing/check-slots',
+      query: () => '/packing/check-slots?progress=0',
       transformResponse: data,
       providesTags: ['SlotInspection', 'Slot', 'SlotItem', 'OrderAllocation', 'MakeSpace', 'StockReturn'],
     }),
