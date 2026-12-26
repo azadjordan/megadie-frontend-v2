@@ -12,7 +12,7 @@ function benefit(route) {
   return route.frees ? 'Frees a slot' : 'Groups identical products';
 }
 
-export default function MakeSpaceSuggestionsPage({ overview, online }) {
+export default function MakeSpaceSuggestionsPage({ overview, online, checking }) {
   const { currentData: data, error, isFetching, refetch } = overview;
   const [recordCheck] = useCheckMakeSpaceMutation();
   const [skip, skipState] = useSkipMakeSpaceMutation();
@@ -27,20 +27,24 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
   const undoButton = useRef(null);
   const hasSuggestions = data?.workflow === 'organize' && Array.isArray(data?.routes);
   const ongoing = ['active', 'paused'].includes(data?.active?.state);
-  const editable = online && !error && Boolean(data?.enabled) && hasSuggestions && !ongoing;
+  const [selected, setSelected] = useState(null);
+  const routes = hasSuggestions ? data.routes : [];
+  const index = Math.max(0, routes.findIndex(route => route.token === selected));
+  const route = routes[index];
+  const editable = !checking && online && !error && Boolean(data?.enabled) && hasSuggestions && !ongoing;
   const menuBusy = !editable || skipState.isLoading || restoreState.isLoading;
   const changedRoute = warning && startState.error?.status === 409;
 
 
   useEffect(() => {
-    if (!online || error || isFetching || !hasSuggestions || !data?.enabled || ongoing || !data.day || data.check ||
+    if (!online || error || isFetching || !hasSuggestions || !data?.enabled || checking || ongoing || !data.day || data.check ||
       checkedDay.current === data.day) return;
     const day = data.day;
     checkedDay.current = day;
     recordCheck().unwrap().catch(() => {
       if (checkedDay.current === day) checkedDay.current = null;
     });
-  }, [data?.check, data?.day, data?.enabled, error, hasSuggestions, isFetching, ongoing, online, recordCheck]);
+  }, [data?.check, data?.day, data?.enabled, error, hasSuggestions, isFetching, checking, ongoing, online, recordCheck]);
 
   useEffect(() => { if (dismissed) undoButton.current?.focus(); }, [dismissed]);
 
@@ -76,6 +80,7 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
     setWarning('');
     try {
       await restore(dismissed).unwrap();
+      setSelected(null);
       setDismissed(null);
     } catch (failure) { setWarning(moveError(failure)); }
   }
@@ -95,9 +100,10 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
     </div>}
     {warning && !review && <p role="alert" className="rounded-xl bg-amber-50 p-3">{warning}</p>}
     {data && !data.enabled && <p className="text-sm text-slate-600">New moves are paused.</p>}
-    {data?.enabled && !ongoing && <section aria-label="Suggested moves" className="space-y-3">
+    {checking && <p className="text-sm text-slate-600">Finish or pause your slot check before starting a move.</p>}
+    {data?.enabled && !checking && !ongoing && <section aria-label="Suggested moves" className="space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-slate-900">Organize Stock</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Suggested move</h2>
         <button type="button" className={packingSecondary + ' px-3'} onClick={refetch} disabled={!online || isFetching} aria-label="Refresh suggestions">
           <FiRefreshCw aria-hidden="true" className={isFetching ? 'animate-spin' : ''} />
         </button>
@@ -113,15 +119,17 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
       {online && !error && hasSuggestions && data.routes.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
         {data.dismissedAll ? 'Today’s suggestions are hidden.' : 'No suitable moves right now. Check again later.'}
       </p>}
-      {hasSuggestions && data.routes.map(route => <article key={route.source.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+      {route && <article key={route.source.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div>
-          <h3 className="flex items-center gap-3 text-lg font-bold text-slate-900">
-            {shortSlot(route.source.label)} <span className="text-indigo-600">→</span> {shortSlot(route.steps[0].destination.label)}
+          <h3 className="flex items-center justify-center gap-4 text-2xl font-bold text-slate-900">
+            <span className="rounded-xl bg-slate-100 px-5 py-3">{shortSlot(route.source.label)}</span>
+            <span className="text-indigo-600">→</span>
+            <span className="rounded-xl bg-indigo-50 px-5 py-3 text-indigo-800">{shortSlot(route.steps[0].destination.label)}</span>
           </h3>
-          <p className="mt-1 text-sm font-medium text-emerald-700">{benefit(route)}</p>
+          <p className="mt-3 text-center text-sm font-medium text-slate-600">{benefit(route)}</p>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <button type="button" className={workerPrimary} onClick={() => choose(route)} disabled={!editable}>Review move</button>
+          <button type="button" className={workerPrimary + ' flex-1'} onClick={() => choose(route)} disabled={!editable}>Review move</button>
           <details className="relative">
             <summary className={packingSecondary + ' list-none px-3 [&::-webkit-details-marker]:hidden'} aria-label={'More options for ' + route.source.label}>
               <FiMoreHorizontal aria-hidden="true" />
@@ -134,16 +142,18 @@ export default function MakeSpaceSuggestionsPage({ overview, online }) {
             </div>
           </details>
         </div>
-      </article>)}
+      </article>}
+      {routes.length > 1 && <button type="button" className={packingSecondary + ' w-full'} disabled={menuBusy}
+        onClick={() => { setSelected(routes[(index + 1) % routes.length].token); setWarning(''); }}>Choose another</button>}
     </section>}
     {data && <MakeSpaceHistory />}
     {review && <PackingDialog title={shortSlot(review.source.label) + ' → ' + shortSlot(review.steps[0].destination.label)} onClose={() => { setReview(null); setWarning(''); }} busy={startState.isLoading}
       footer={<button className={workerPrimary + ' w-full'} disabled={!editable || changedRoute || startState.isLoading} onClick={startMove}>{startState.isLoading ? 'Starting…' : 'Check slots'}</button>}>
       <div className="space-y-3">
         <MoveSteps source={review.source.label} destination={review.steps[0].destination.label} active={0} />
-        <MoveItems hideQuantity items={review.steps[0].items} />
+        <MoveItems preview items={review.steps[0].items} />
         <p className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">
-          Check {shortSlot(review.source.label)} first. Leave the rolls in place until you see “Move now”.
+          Wait for “Move now” before moving rolls.
         </p>
         {warning && <div className="space-y-2 rounded-lg bg-amber-50 p-3"><p role="alert">{warning}</p>{changedRoute &&
           <button type="button" className={packingSecondary} onClick={refreshAfterConflict}>Refresh suggestions</button>}</div>}

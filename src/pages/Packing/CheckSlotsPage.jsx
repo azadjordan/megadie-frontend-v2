@@ -3,11 +3,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FiSearch, FiRefreshCw } from 'react-icons/fi';
 import { useGetInspectionOverviewQuery, useStartInspectionMutation } from '../../features/packing/slotInspectionApiSlice';
 import { workerPrimary, packingSecondary } from '../../utils/packing';
-import { moveError, newMoveRequest } from '../../utils/makeSpace';
+import { moveError, newMoveRequest, shortSlot } from '../../utils/makeSpace';
 import SlotInspectionPicker from '../../components/packing/SlotInspectionPicker';
 import { lastChecked } from '../../utils/slotInspection';
 
-export default function CheckSlotsPage({ online }) {
+const resumePath = inspection => inspection.organizeJob
+  ? '/packing/make-space/' + inspection.organizeJob
+  : '/packing/check-slots/' + inspection.id;
+
+export default function CheckSlotsPage({ online, moving }) {
   const query = useGetInspectionOverviewQuery(undefined, { refetchOnFocus: true, refetchOnReconnect: true,
     pollingInterval: 60000, skipPollingIfUnfocused: true });
   const [start, mutation] = useStartInspectionMutation();
@@ -34,7 +38,7 @@ export default function CheckSlotsPage({ online }) {
     } catch (failure) {
       setError(moveError(failure));
       const latest = await query.refetch();
-      if (latest.data?.active) navigate('/packing/check-slots/' + latest.data.active.id);
+      if (latest.data?.active) navigate(resumePath(latest.data.active));
     } finally {
       writing.current = false;
     }
@@ -46,25 +50,25 @@ export default function CheckSlotsPage({ online }) {
   </div>;
   return <div className="mx-auto max-w-xl space-y-4">
     <div className="flex items-center justify-between">
-      <h2 className="text-xl font-semibold">Check Slots</h2>
+      <h2 className="text-xl font-semibold">Slot checks</h2>
       <button type="button" className={packingSecondary} disabled={busy} onClick={query.refetch} aria-label="Refresh slots"><FiRefreshCw className={query.isFetching ? 'animate-spin' : ''} /></button>
     </div>
     {data.active && <section className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
       <div><h3 className="font-semibold">Inspection in progress</h3><p className="text-sm text-slate-600">{data.active.shelves.map(shelf => shelf.label).join(', ')}</p></div>
-      <Link className={workerPrimary + ' w-full'} to={data.active.organizeJob ? '/packing/make-space/' + data.active.organizeJob : '/packing/check-slots/' + data.active.id}>Continue inspection</Link>
+      <Link className={workerPrimary + ' w-full'} to={resumePath(data.active)}>{data.active.organizeJob ? 'Continue move' : 'Continue inspection'}</Link>
     </section>}
     {data.pending.length > 0 && <section className="space-y-2">
       <h3 className="text-sm font-semibold text-slate-600">Unfinished inspections</h3>
       {data.pending.map(inspection => <div key={inspection.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
         <div><p className="font-semibold">{inspection.shelves.map(shelf => shelf.label).join(', ')}</p>
           <p className="text-sm text-slate-500">{inspection.needsIdentification ? 'Needs follow-up' : 'Paused'}</p></div>
-        <Link className={packingSecondary} to={'/packing/check-slots/' + inspection.id}>Continue</Link>
+        {!moving && !data.active && <Link className={packingSecondary} to={resumePath(inspection)}>Continue</Link>}
       </div>)}
     </section>}
-    {!data.active && <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+    {!moving && !data.active && <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
       <h3 className="text-sm font-medium text-slate-600">Next suggested slot</h3>
       {suggestion ? <>
-        <div><p className="text-3xl font-bold tracking-tight">{suggestion.label}</p>
+        <div><p className="text-3xl font-bold tracking-tight">{shortSlot(suggestion.label)}</p>
           <p className="mt-1 text-sm text-slate-600">{lastChecked(suggestion.checkedAt)} · {suggestion.products} {suggestion.products === 1 ? 'product' : 'products'}</p></div>
         <button className={workerPrimary + ' w-full'} disabled={busy || query.isError} onClick={() => selectSlot(suggestion.id)}>Check slot</button>
         <div className="flex flex-wrap justify-center gap-2">

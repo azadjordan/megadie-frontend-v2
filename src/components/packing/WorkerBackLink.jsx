@@ -7,5 +7,5 @@ export default function WorkerBackLink({ to }) {
   const destination = to || workerReturnTo(location);
   const recent = new URLSearchParams(destination.split('?')[1]).get('tab') === 'recent';
   const label = destination === '/packing/make-space' ? 'Organize Stock' : destination === '/packing/check-slots' ? 'Check Slots' : recent ? 'recent orders' : 'active orders';
-  return <Link to={destination} state={{ restoreWorkScroll: true }} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate-600 hover:text-indigo-700"><FiArrowLeft aria-hidden="true" />Back to {label}</Link>;
+  return <Link to={destination} state={{ restoreWorkScroll: true, waiting: Boolean(location.state?.waiting) }} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate-600 hover:text-indigo-700"><FiArrowLeft aria-hidden="true" />Back to {label}</Link>;
 }

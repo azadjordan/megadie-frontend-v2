@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { FiPlus, FiCheck, FiBox, FiX } from 'react-icons/fi';
 import PackingDialog from './PackingDialog';
-import SlotInspectionPicker from './SlotInspectionPicker';
-import { useGetInspectionOverviewQuery, useSearchInspectionProductsQuery } from '../../features/packing/slotInspectionApiSlice';
+import { useSearchInspectionProductsQuery } from '../../features/packing/slotInspectionApiSlice';
 import { workerPrimary, packingSecondary } from '../../utils/packing';
 import { moveError } from '../../utils/makeSpace';
 
@@ -13,7 +12,7 @@ export function ProductIdentity({ product }) {
       <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400"><FiBox aria-hidden="true" /></span>}
     <div className="min-w-0">
       <p className="break-words text-sm font-semibold text-slate-900">{product.name || product.sku}</p>
-      <p className="break-words text-xs text-slate-500">{product.sku}</p>
+      {product.name && <p className="break-all text-xs text-slate-500">{product.sku}</p>}
     </div>
   </div>;
 }
@@ -68,23 +67,31 @@ function CountRow({ row, busy, change, remove }) {
   const tone = match ? 'border-emerald-200 bg-emerald-50' : warning || corrected ?
     'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white';
   function validate() {
-    if (!row.value || corrected || match) return;
+    if (!row.value || row.decision || busy) return;
     if (!valid(row)) return change({ decision: 'invalid' });
     change({ decision: !row.added && Number(row.value) === row.quantity ? 'match' : 'different' });
   }
+  const checkAfterTyping = useEffectEvent(value => {
+    if (row.value === value) validate();
+  });
+  useEffect(() => {
+    if (!row.value || row.decision || busy) return;
+    const timer = setTimeout(() => checkAfterTyping(row.value), 500);
+    return () => clearTimeout(timer);
+  }, [row.value, row.decision, busy]);
+
   return <div className={'rounded-2xl border p-3 ' + tone}>
     <div className="flex items-center gap-2">
       <ProductIdentity product={row} />
       <label className="w-20 shrink-0 text-center text-xs font-medium text-slate-600">
         <input ref={field} type="text" inputMode="numeric" autoComplete="off" enterKeyHint="done" placeholder="—"
-          className="mb-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-1 text-center text-xl font-semibold text-slate-900"
+          className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-1 text-center text-xl font-semibold text-slate-900"
           aria-label={'Actual quantity for ' + row.name} disabled={busy} value={row.value}
           onChange={event => change({ value: event.target.value, decision: '' })}
           onBlur={validate} onKeyDown={event => {
             if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
           }} />
-        {row.unit || 'units'}
-        {(match || corrected) && <span role="status" className={'flex items-center justify-center gap-1 ' + (match ? 'text-emerald-800' : 'text-amber-900')}>
+        {(match || corrected) && <span role="status" className={'mt-1 flex items-center justify-center gap-1 ' + (match ? 'text-emerald-800' : 'text-amber-900')}>
           <FiCheck />{match ? 'Checked' : 'Confirmed'}</span>}
       </label>
     </div>
@@ -108,27 +115,22 @@ function CountRow({ row, busy, change, remove }) {
 
 const answered = row => valid(row) && ['match', 'confirmed'].includes(row.decision);
 
-export default function SlotInspectionEditor({ inspection, busy, send, guided = false, staged = false }) {
+export default function SlotInspectionEditor({ inspection, busy, send, guided = false, staged = false, onEdit }) {
   const shelves = inspection.shelves;
   const [lists, setLists] = useState(() => shelves.map(initialRows));
   const [index, setIndex] = useState(0);
-  const [filter, setFilter] = useState('');
   const [adding, setAdding] = useState(false);
-  const [linking, setLinking] = useState(false);
   const [pause, setPause] = useState(null);
   const [stop, setStop] = useState(false);
-  const overview = useGetInspectionOverviewQuery(undefined, { skip: !linking, refetchOnMountOrArgChange: true });
   const shelf = shelves[index];
   const rows = lists[index];
   const last = index === shelves.length - 1;
   const ready = rows.every(answered);
-  const visible = rows.filter(row => filter.toLowerCase().trim().split(/\s+/).every(word =>
-    [row.name, row.sku, row.size, row.unit].join(' ').toLowerCase().includes(word)));
   function update(next) {
+    onEdit?.();
     setLists(prev => prev.map((list, i) => i === index ? next(list) : list));
   }
   function navigate(i) {
-    setFilter('');
     setIndex(i);
     window.scrollTo(0, 0);
   }
@@ -148,7 +150,6 @@ export default function SlotInspectionEditor({ inspection, busy, send, guided = 
     setPause(null);
     send({ action: 'pause', sheets: sheets(), identificationSlots });
   }
-  const incompleteEntry = lists.some(list => list.some(row => (row.added || row.value !== '') && !valid(row)));
   const cleanDestination = ready && rows.every(row => row.decision === 'match');
   const untouched = lists.every(list => list.every(row => !row.added && !row.value));
   return <div className="space-y-4">
@@ -156,19 +157,14 @@ export default function SlotInspectionEditor({ inspection, busy, send, guided = 
       {index === 0 ? 'Destination' : index === 1 ? 'Source' : 'Linked slot'} · {index + 1} of {shelves.length}
     </p>}
     <section key={shelf.slotId} className="space-y-3">
-      <h2 className="text-2xl font-bold">Check {shelf.label.replace(/-AE1$/, '')}</h2>
-      <p className="text-sm text-slate-600">Enter each count. Use 0 for missing stock.</p>
-      {(rows.length >= 5 || filter) && <input className={inputClass} type="search" aria-label="Find a product in this slot"
-        placeholder="Find a product" value={filter} onChange={event => setFilter(event.target.value)} />}
+      {!staged && <h2 className="text-2xl font-bold">Check {shelf.label.replace(/-AE1$/, '')}</h2>}
       {!rows.length && <p>Is this slot empty?</p>}
-      {visible.map(row => <CountRow key={row.productId} row={row} busy={busy}
+      {rows.map(row => <CountRow key={row.productId} row={row} busy={busy}
         change={patch => update(list => list.map(r => r.productId === row.productId ? { ...r, ...patch } : r))}
         remove={() => update(list => list.filter(r => r.productId !== row.productId))} />)}
-      {filter && <button className={packingSecondary} onClick={() => setFilter('')}>Show all products</button>}
-      <button className={packingSecondary + ' w-full'} disabled={busy} onClick={() => setAdding(true)}><FiPlus /> Add product</button>
-      <div className="flex flex-wrap justify-center gap-2 text-sm font-medium">
-        <button className="min-h-11 px-2 text-indigo-700" disabled={busy || incompleteEntry} onClick={() => setLinking(true)}>{staged ? 'Link another slot in Check Slots' : 'Check another slot'}</button>
-        <button className="min-h-11 px-2 text-slate-600" disabled={busy} onClick={() => setPause({ slotId: shelf.slotId })}>Can't identify a product</button>
+      <div className="grid grid-cols-2 gap-2">
+        <button className={packingSecondary + ' max-sm:px-1 max-sm:gap-1'} disabled={busy} onClick={() => setAdding(true)}><FiPlus aria-hidden="true" /> Add product</button>
+        <button className={packingSecondary + ' max-sm:px-1'} disabled={busy} onClick={() => setPause({ slotId: shelf.slotId })}>Can't identify</button>
       </div>
       <button className={workerPrimary + ' w-full'} disabled={busy || !ready} onClick={next}>
         {staged ? 'Save ' + shelf.label.replace(/-AE1$/, '') : rows.length ? 'Next' : 'Confirm empty'}</button>
@@ -182,19 +178,13 @@ export default function SlotInspectionEditor({ inspection, busy, send, guided = 
       <button className={packingSecondary + ' w-full'} disabled={busy}
         onClick={() => { setStop(false); send({ action: 'does_not_fit' }); }}>Skip without saving a check</button>
     </PackingDialog>}
-    <button className={packingSecondary + ' w-full'} disabled={busy} onClick={() => setPause({})}>Pause check</button>
+    <button className="min-h-11 w-full text-sm font-medium text-slate-600 hover:underline" disabled={busy} onClick={() => setPause({})}>Pause check</button>
     {adding && <ProductPicker inspectionId={inspection.id} items={rows} onClose={() => setAdding(false)}
       onUnknown={() => { setPause({ slotId: shelf.slotId }); setAdding(false); }}
       onAdd={product => {
         update(list => [{ ...product, added: true, value: '', decision: '' }, ...list]);
-        setFilter(''); setAdding(false);
+        setAdding(false);
         window.scrollTo(0, 0);
-      }} />}
-    {linking && <SlotInspectionPicker options={overview.currentData?.options || []} excluded={shelves.map(s => s.slotId)}
-      busy={busy || overview.isFetching} error={overview.isError ? moveError(overview.error) : ''}
-      onClose={() => setLinking(false)} onSelect={slotId => {
-        setLinking(false);
-        send({ action: 'add_slot', slotId, sheets: sheets() });
       }} />}
     {pause && <PackingDialog title={pause.slotId ? 'Needs identification' : 'Pause check'} busy={busy} onClose={() => setPause(null)}
       footer={<button className={workerPrimary + ' w-full'} disabled={busy} onClick={pauseCheck}>Pause inspection</button>}>

@@ -4,7 +4,7 @@ import { useParams } from 'react-router-dom';
 import PackingDialog from '../../components/packing/PackingDialog';
 import OrganizeStockTask from '../../components/packing/OrganizeStockTask';
 import WorkerBackLink from '../../components/packing/WorkerBackLink';
-import { MoveItems, MoveSteps, RouteDetails } from '../../components/packing/MakeSpaceWork';
+import { MoveItems, RouteDetails } from '../../components/packing/MakeSpaceWork';
 import { useGetMakeSpaceJobQuery, useUpdateMakeSpaceMutation } from '../../features/packing/makeSpaceApiSlice';
 import { packingSecondary, subscribePackingNetwork, workerPrimary } from '../../utils/packing';
 import { moveError, moveStatus, newMoveRequest } from '../../utils/makeSpace';
@@ -20,11 +20,12 @@ function keepRequest(key, value) {
   } catch { /* The in-memory request remains available for this visit. */ }
 }
 
-function ProblemDialog({ step, mode, placementIndex, busy, error, onClose, onSubmit }) {
+function ProblemDialog({ step, staged, mode, placementIndex, busy, error, onClose, onSubmit }) {
   const [kind, setKind] = useState(mode === 'wrong' ? 'placement_wrong' : '');
   const [note, setNote] = useState('');
   const [counts, setCounts] = useState({});
   const [verified, setVerified] = useState(false);
+  const closing = staged && mode === 'close';
   const simple = ['pause', 'close', 'recheck'].includes(mode);
   const partial = kind === 'partial';
   const fit = kind === 'fit';
@@ -43,11 +44,12 @@ function ProblemDialog({ step, mode, placementIndex, busy, error, onClose, onSub
     if (partial) return { action: 'place', destinationId: step.destination.id, verified, quantities };
     return { action: 'report', kind, note, placementIndex: kind === 'placement_wrong' ? placementIndex : undefined };
   };
-  return <PackingDialog title={title} onClose={onClose} busy={busy}
+  return <PackingDialog title={closing ? 'Close move?' : title} closeLabel={closing ? 'Cancel' : undefined} onClose={onClose} busy={busy}
     footer={<button className={workerPrimary + ' w-full'} disabled={!valid || busy} onClick={() => onSubmit(payload())}>
       {busy ? 'Saving…' : simple ? title : partial ? 'Save actual placement' : fit ? 'Save and review suggestions' : 'Send for review'}
     </button>}>
     <div className="space-y-4">
+      {closing && <p className="text-sm text-slate-700">Completed slot checks and corrections will remain saved.</p>}
       {!simple && <label className="block text-sm font-medium text-slate-700">What happened?
         <select className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-base" value={kind} onChange={event => { setKind(event.target.value); setVerified(false); }}>
           <option value="">Choose an issue</option>
@@ -79,7 +81,7 @@ function ProblemDialog({ step, mode, placementIndex, busy, error, onClose, onSub
       </div>}
       {(simple || fit || partial) ? <label className="flex min-h-11 items-start gap-2 text-sm text-slate-700">
         <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={verified} onChange={event => setVerified(event.target.checked)} />
-        {partial ? 'I put the unplaced stock back in the source.' : mode === 'recheck' ? 'I have returned anything I lifted. Nothing from this move is in transit or at the destination.' : 'All stock is still where the app shows it.'}
+        {closing ? 'All products are still in their original slots.' : partial ? 'I put the unplaced stock back in the source.' : mode === 'recheck' ? 'I have returned anything I lifted. Nothing from this move is in transit or at the destination.' : 'All stock is still where the app shows it.'}
       </label> : kind && <label className="block text-sm font-medium text-slate-700">What did you find?
         <textarea value={note} onChange={event => setNote(event.target.value)} maxLength={600} rows={3}
           className="mt-1 block w-full rounded-lg border border-slate-300 p-2 text-base" placeholder="Include the affected slot and quantity if you know them." />
@@ -94,6 +96,7 @@ function WorkerMove({ id, storageKey }) {
   const [update, mutation] = useUpdateMakeSpaceMutation();
   const [pending, setPending] = useState(() => pendingRequest(storageKey));
   const [dialog, setDialog] = useState('');
+  const [lastCount, setLastCount] = useState(() => pendingRequest(storageKey + ':step'));
   const [authorized, setAuthorized] = useState(null);
   const [reportedPlacement, setReportedPlacement] = useState(null);
   const [error, setError] = useState('');
@@ -106,11 +109,20 @@ function WorkerMove({ id, storageKey }) {
     if (pending && !uncertain) keepRequest(storageKey, null);
   }, [storageKey, pending, uncertain]);
 
+  useEffect(() => {
+    if (job && !['checking', 'ready'].includes(job.phase)) keepRequest(storageKey + ':step', null);
+  }, [job, storageKey]);
+
   async function send(action, sameRequest) {
     if (writing.current || !online) return;
     writing.current = true;
     setError('');
     const body = sameRequest || { ...action, requestId: newMoveRequest(), version: job.version };
+    if (body.action === 'save_slot') {
+      const step = { requestId: body.requestId, slotId: body.sheets[0].slotId };
+      setLastCount(step);
+      keepRequest(storageKey + ':step', step);
+    }
     const verifySave = ['place', 'finish', 'restore', 'complete', 'destination_only', 'save_slot', 'begin'].includes(body.action);
     if (verifySave) {
       keepRequest(storageKey, body);
@@ -153,11 +165,10 @@ function WorkerMove({ id, storageKey }) {
 
   if (job.phase) return <div className="mx-auto max-w-xl space-y-4">
     {!(job.staged && job.state === 'active' && job.phase === 'verify' && !job.partial) && <WorkerBackLink to="/packing/make-space" />}
-    <header>
-      <p className="text-sm font-semibold text-indigo-700">Organize Stock{(!job.staged || job.state !== 'active') && ' · ' + moveStatus(job)}</p>
-      {job.staged ? job.state === 'active' && <MoveSteps source={job.source.label}
-        destination={job.originalSteps[0].destination.label} active={job.phase === 'checking' ? (job.sourceResult ? 2 : 1) : job.phase === 'ready' ? 2 : 3} /> : <h1 className="text-xl font-bold">{job.source.label} → {job.originalSteps[0].destination.label}</h1>}
-    </header>
+    {(!job.staged || job.state !== 'active') && <header>
+      <p className="text-sm font-semibold text-indigo-700">Organize Stock · {moveStatus(job)}</p>
+      {!job.staged && <h1 className="text-xl font-bold">{job.source.label} → {job.originalSteps[0].destination.label}</h1>}
+    </header>}
     {!online && <p role="alert">Offline. Leave stock in place and reconnect before continuing.</p>}
     {query.isError && <button className={packingSecondary} onClick={query.refetch}>Refresh saved progress</button>}
     {error && !dialog && <p role="alert" className="rounded-xl bg-amber-50 p-3">{error}</p>}
@@ -166,10 +177,11 @@ function WorkerMove({ id, storageKey }) {
       <button className={packingSecondary} disabled={busy} onClick={() => send(null, uncertain)}>Check save and retry</button>
     </section>}
     <div className={uncertain ? 'hidden' : 'space-y-4'}>
-      <OrganizeStockTask job={job} authorized={authorized === job.version} busy={busy || !actionable} send={send}
+      <OrganizeStockTask job={job} lastCount={lastCount?.requestId === job.lastAttempt ? lastCount?.slotId : undefined}
+        authorized={authorized === job.version} busy={busy || !actionable} send={send}
         openDialog={mode => { setError(''); setDialog(mode); }} />
     </div>
-    {dialog && <ProblemDialog step={job.phase === 'moving' ? step : null} mode={dialog} placementIndex={0}
+    {dialog && <ProblemDialog staged={job.staged} step={job.phase === 'moving' ? step : null} mode={dialog} placementIndex={0}
       busy={busy || !actionable} error={error} onClose={() => setDialog('')} onSubmit={send} />}
   </div>;
 

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { FiArrowDown, FiCheckCircle } from 'react-icons/fi';
 import SlotInspectionEditor, { ProductIdentity } from './SlotInspectionEditor';
 import PackingDialog from './PackingDialog';
-import { MoveItems } from './MakeSpaceWork';
+import { MoveItems, MoveSteps } from './MakeSpaceWork';
 import { moveStatus, shortSlot as short } from '../../utils/makeSpace';
 import { workerPrimary, packingSecondary } from '../../utils/packing';
 
@@ -56,48 +56,86 @@ export function PlacementPreview({ job, step, moving = false }) {
   </div>;
 }
 
+function RecentCheck({ label, at, onCheck, busy }) {
+  const day = time => Math.floor((time + 4 * 3600000) / 86400000); // Dubai
+  const [now] = useState(Date.now);
+  const ago = day(now) - day(Date.parse(at));
+  const when = ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : ago + ' days ago';
+  return <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium text-emerald-800">
+    <span>✓ {label} checked {when}</span>
+    {onCheck && <button className="min-h-11 px-2 text-indigo-700 underline" disabled={busy} onClick={onCheck}>Check again</button>}
+  </div>;
+}
+
+function TaskHeader({ job, title, active = 3 }) {
+  return <header>
+    <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+    <MoveSteps source={job.source.label} destination={job.originalSteps[0].destination.label}
+      recent={[false, job.sourceResult === 'recent', job.destinationResult === 'recent']}
+      active={active} />
+  </header>;
+}
+
 function GuidedCount({ job, busy, send }) {
+  const [edited, setEdited] = useState(false);
   const [opened, setOpened] = useState(false);
   const from = short(job.source.label);
   const to = short(job.steps[0].destination.label);
   const destination = Boolean(job.sourceResult);
   const shelf = job.check.shelves.find(row => row.slotId === (destination ? job.steps[0].destination.id : job.source.id));
   if (!shelf) return <p role="alert">Reload the move to see the current slot.</p>;
-  if (destination && !opened) return <section className={box}>
+  const confirmingSource = destination && job.sourceResult !== 'recent' && !opened;
+  const step = destination && !confirmingSource ? 2 : 1;
+  const header = <TaskHeader job={job} active={step} title={'Check ' + (step === 1 ? from : to)} />;
+  if (confirmingSource) return <>{header}<section className={box}>
     <h2 className="text-xl font-bold text-emerald-800">{from} {job.sourceResult === 'pending' ? 'count saved' : job.sourceResult}</h2>
-    <p>{job.sourceResult === 'pending' ? 'Check ' + to + ' to settle the difference.' : 'Next, check ' + to + '.'}</p>
+    {job.sourceResult === 'pending' && <p>Check {to} to confirm both counts.</p>}
     {job.reconcileOnly && <p>The move has stopped. Only the count is needed.</p>}
     <button className={primary} disabled={busy} onClick={() => { setOpened(true); window.scrollTo(0, 0); }}>Next</button>
-    <button className={secondary} disabled={busy} onClick={() => send({ action: 'pause' })}>Pause check</button>
-  </section>;
+    <button className="min-h-11 w-full text-sm font-medium text-slate-600 hover:underline" disabled={busy} onClick={() => send({ action: 'pause' })}>Pause check</button>
+  </section></>;
   return <>
-    <p className="text-sm font-medium text-indigo-800">{job.reconcileOnly ? 'Count only. This move has stopped.' : 'Leave the rolls in place until you see “Move now”.'}</p>
-    <SlotInspectionEditor staged inspection={{ ...job.check, shelves: [shelf] }} send={send} busy={busy} />
+    {header}
+    {job.reconcileOnly && <p role="status">Move stopped. Count only.</p>}
+    {job.sourceResult === 'recent' && <RecentCheck label={from} at={job.sourceCountAt} busy={busy}
+      onCheck={edited ? undefined : () => send({ action: 'recheck' })} />}
+    {job.destinationResult === 'pending' && <p role="status" className="text-amber-900">{to} count saved. Check {from} to confirm both counts.</p>}
+    <SlotInspectionEditor staged onEdit={() => setEdited(true)} inspection={{ ...job.check, shelves: [shelf] }} send={send} busy={busy} />
   </>;
 }
 
-function StagedMove({ job, busy, send, openDialog, authorized }) {
+function StagedMove({ job, busy, send, openDialog, authorized, lastCount }) {
   const [resume, setResume] = useState(false);
   const step = job.steps[0];
   const from = short(job.source.label);
   const to = short(step.destination.label);
   const moving = job.phase === 'moving';
+  // Stay on the last physical count until Begin succeeds. With two reused
+  // counts there was no counting step, so the worker is still reviewing.
+  const reviewStep = job.destinationResult === 'recent'
+    ? (job.sourceResult === 'recent' ? 0 : 1)
+    : (lastCount === job.source.id ? 1 : 2);
+  const reused = job.sourceResult === 'recent' || job.destinationResult === 'recent';
   const changed = step.items.some(item => item.quantity !== job.originalSteps[0].items.find(old => old.productId === item.productId)?.quantity);
   const place = () => send({ action: 'place', destinationId: step.destination.id });
-  if (moving && !authorized && !resume) return <section className={box}>
-    <h2 className="text-xl font-bold">Where are the rolls?</h2>
+  if (moving && !authorized && !resume) return <>
+    <TaskHeader job={job} title="Where are the rolls?" />
+    <section className={box}>
     <p>Do not move them twice. Check the exact items below.</p>
     <MoveItems items={step.items} />
     <button className={primary} disabled={busy} onClick={place}>Already placed in {to}</button>
     <button className={secondary} disabled={busy} onClick={() => setResume(true)}>Still in {from} or carrying them</button>
     <button className={secondary} disabled={busy} onClick={() => openDialog('recheck')}>Returned to {from}</button>
     <button className={secondary} disabled={busy} onClick={() => openDialog('problem')}>Only some placed or unsure</button>
-  </section>;
+  </section></>;
   return <>
+    <TaskHeader job={job} active={moving ? 3 : reviewStep} title={moving ? 'Move now' : 'Review move'} />
     <section className={box}>
-      <h2 className="text-xl font-bold">{moving ? 'Move now' : to + ' ' + job.destinationResult}</h2>
-      {!moving && <p className="text-sm">{job.sourceResult === 'corrected' && from + ' corrected. '}
-        {changed ? 'Quantity changed. Review the new amount.' : 'Both slots checked. Review the move.'}</p>}
+      {!moving && job.destinationResult !== 'recent' && <p className="font-semibold text-emerald-800">{to} {job.destinationResult}</p>}
+      {!moving && job.sourceResult === 'recent' && <RecentCheck label={from} at={job.sourceCountAt} />}
+      {!moving && job.destinationResult === 'recent' && <RecentCheck label={to} at={job.destinationCountAt} />}
+      {!moving && job.sourceResult === 'corrected' && <p>{from} corrected.</p>}
+      {!moving && changed && <p role="status">Quantity changed. Check the new amount.</p>}
       <div className="flex items-center justify-center gap-4 text-2xl font-bold">
         <span className="rounded-xl bg-slate-100 px-5 py-3">{from}</span>
         <span className="text-indigo-600">→</span>
@@ -111,12 +149,12 @@ function StagedMove({ job, busy, send, openDialog, authorized }) {
     <button className={secondary} disabled={busy} onClick={() => moving ? openDialog('problem') : send({ action: 'does_not_fit', verified: true })}>
       {moving ? 'Something is wrong' : 'No room or hard to pick'}
     </button>
-    {!moving && <button className={secondary} disabled={busy} onClick={() => openDialog('recheck')}>Recheck counts</button>}
+    {!moving && <button className={secondary} disabled={busy} onClick={() => openDialog('recheck')}>{reused ? 'Check both again' : 'Recheck counts'}</button>}
     <button className={secondary} disabled={busy} onClick={() => openDialog('pause')}>Pause move</button>
   </>;
 }
 
-export default function OrganizeStockTask({ job, authorized, send, busy, openDialog }) {
+export default function OrganizeStockTask({ job, authorized, send, busy, openDialog, lastCount }) {
   const [restore, setRestore] = useState(false);
   const [checked, setChecked] = useState(false);
   const step = job.steps[0];
@@ -128,14 +166,13 @@ export default function OrganizeStockTask({ job, authorized, send, busy, openDia
     <h2 className="font-semibold">Waiting for review</h2><p>{job.issue?.note}</p>
   </div>;
   if (job.state === 'paused') return <section className={box}>
-    <p>Check both slots again before lifting stock.</p>
     <button className={primary} disabled={busy} onClick={() => send({ action: 'resume' })}>Resume and check slots</button>
     <button className={secondary} disabled={busy} onClick={() => openDialog('close')}>Close task</button>
   </section>;
   if (job.phase === 'done') return <section className={box + ' text-center'}>
     <FiCheckCircle className="mx-auto h-8 w-8 text-emerald-600" aria-hidden="true" />
     <h2 className="text-xl font-bold">{moveStatus(job)}</h2>
-    {job.staged && job.closedReason === 'checked_only' && <p>{!job.destinationResult ? 'Source saved. ' : 'Both counts saved. '}The move no longer fits or groups the same products. Leave everything in place.</p>}
+    {job.staged && job.closedReason === 'checked_only' && <p>{job.sourceResult === 'recent' || job.destinationResult === 'recent' ? 'Count saved. ' : !job.destinationResult ? 'Source saved. ' : 'Both counts saved. '}The move no longer fits or groups the same products. Leave everything in place.</p>}
     {job.closedReason === 'follow_up' && <Link className={secondary} to={'/packing/check-slots/' + job.inspection}>Continue in Check Slots</Link>}
     {receipt && <details className="text-left text-sm"><summary>Original placement in {receipt.destination.label}</summary>
       <MoveItems items={receipt.items} /></details>}
@@ -153,10 +190,10 @@ export default function OrganizeStockTask({ job, authorized, send, busy, openDia
   if (job.phase === 'verify') {
     const { remaining, final } = afterPlacement(job, receipt.items);
     return <>
+      {job.staged && <TaskHeader job={job} title={'Saved in ' + short(receipt.destination.label)} />}
       <section className={box}>
-        <h2 className="font-bold">Saved in {job.staged ? short(receipt.destination.label) : receipt.destination.label}</h2>
+        {!job.staged && <h2 className="font-bold">Saved in {receipt.destination.label}</h2>}
         {job.staged && !job.partial ? <>
-          <p>Finish to release both slots.</p>
           <button className={primary} disabled={busy} onClick={() => send({ action: 'finish' })}>Finish</button>
         </> : <Contents rows={final} />}
       </section>
@@ -180,7 +217,7 @@ export default function OrganizeStockTask({ job, authorized, send, busy, openDia
       </PackingDialog>}
     </>;
   }
-  if (job.staged) return <StagedMove job={job} send={send} busy={busy} openDialog={openDialog} authorized={authorized} />;
+  if (job.staged) return <StagedMove job={job} lastCount={lastCount} send={send} busy={busy} openDialog={openDialog} authorized={authorized} />;
   return <>
     <PlacementPreview job={job} step={step} moving={moving} />
     {!moving && <p className="text-sm text-slate-600">Check the fit and keep every product easy to find and pick.</p>}
