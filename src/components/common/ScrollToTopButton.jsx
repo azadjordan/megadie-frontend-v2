@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { useMatch } from "react-router-dom";
 
 const ScrollToTopButton = () => {
+  const ordersList = useMatch('/admin/orders');
   const [scrollProgress, setScrollProgress] = useState(0);
   const [showButton, setShowButton] = useState(false);
 
@@ -28,7 +30,8 @@ const ScrollToTopButton = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  if (!showButton) return null;
+  // The orders list has an inline shortcut so this button never covers row actions.
+  if (!showButton || ordersList) return null;
 
   return (
     <div className="fixed right-6 z-50 bottom-[calc(5rem+env(safe-area-inset-bottom))] sm:bottom-6 lg:bottom-4">

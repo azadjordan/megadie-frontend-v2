@@ -49,7 +49,7 @@ function EvidencePhoto({ photoId, number }) {
   </>;
 }
 
-const titles = { products: 'Products and quantities', carton: 'Packed carton', pickup_location: 'Pickup location at packing', delivery: 'Delivery photo' };
+const titles = { products: 'Products and quantities', carton: 'Packed & Labelled Carton', pickup_location: 'Pickup location at packing', delivery: 'Delivery photo' };
 
 function CompletionPhotos({ event, shareable }) {
   const proof = event.evidence;

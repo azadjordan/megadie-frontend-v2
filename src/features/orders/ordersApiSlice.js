@@ -33,7 +33,7 @@ export const ordersApiSlice = apiSlice.injectEndpoints({
     }),
     updateCourierPickup: builder.mutation({
       query: ({ id, ...body }) => ({ url: `/orders/${id}/courier-pickup`, method: 'PUT', body }),
-      invalidatesTags: (result, _error, { id }) => result ? [{ type: 'Order', id }, { type: 'Order', id: 'LIST' }] : [],
+      invalidatesTags: (result, _error, { id }) => result ? [{ type: 'Order', id }, { type: 'Order', id: 'LIST' }, 'Packing', 'WorkerWork'] : [],
     }),
 
     getOrderMovement: builder.query({

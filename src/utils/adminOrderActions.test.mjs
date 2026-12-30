@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getAdminOrderActionState, canCopyCourierFromList, getAdminDeliveryAction } from './adminOrderActions.js';
+import { getAdminOrderRowState, getAdminOrderActionState, canCopyCourierFromList, getAdminDeliveryAction } from './adminOrderActions.js';
 import { canCreateOrderInvoice, getCreateInvoiceReason } from './adminOrderWorkflow.js';
 
 const now = Date.parse('2026-11-16T08:00:00Z');
@@ -57,7 +57,7 @@ test('packing and delivery are independent, retaining invoice and delivery actio
 });
 
 test('courier message is available from the list before packing finishes and after booking', () => {
-  const canCopy = order => state(order).secondaryActions.some(action => action.id === 'copy-courier');
+  const canCopy = order => state(order).secondaryActions.some(action => action.id === 'share-courier' && action.label === 'Share with courier');
   for (const invoice of [undefined, paid, unpaid]) {
     assert.equal(canCopy({ ...packed, pickupPlan: 'courier', packedAt: null, invoice }), true);
     assert.equal(canCopy({ ...packed, pickupPlan: 'courier', invoice }), true);
@@ -203,4 +203,57 @@ test('fulfillment actions follow server readiness, custody and courier permissio
   const trip = { ...packed, courierPickupState: 'review_booking', fulfillment: { action:'receipt', label:'Out with Sam' } };
   assert.equal(getAdminDeliveryAction(trip), 'receipt');
   assert.equal(getAdminOrderActionState(trip).delivery.label, 'Out with Sam');
+});
+
+const courierOrder = {
+  ...packed, listAction: 'create-invoice', hasWorkerWork: true, courierPickupState: 'needs_pickup',
+  fulfillment: { method: 'courier', action: 'arrange_pickup', canCopy: true, ready: true },
+};
+const rowFor = (order, work) => getAdminOrderRowState(order, work, now).row;
+const menuIds = row => row.groups.flatMap(group => group.items.map(item => item.id));
+
+test('pickup and invoice remain independently accessible across queues', () => {
+  for (const queue of ['all', 'toInvoice', 'courierPickup']) {
+    const row = rowFor(courierOrder, queue);
+    assert.equal(row.action.id, 'create-invoice');
+    assert.equal(row.deliveryLabel, 'Arrange pickup');
+    assert.equal(row.emphasizeDelivery, queue === 'courierPickup');
+    assert.deepEqual(row.groups.map(group => group.label), ['Order', 'Fulfillment', '']);
+    assert.deepEqual(menuIds(row), ['copy-summary', 'assignment', 'view-packing', 'photos-notes', 'share-courier', 'delete-order']);
+  }
+});
+
+test('packing stays direct while early invoice creation remains in Billing', () => {
+  const row = rowFor({ ...packed, packedAt: null, listAction: 'view-packing' });
+  assert.equal(row.preparation.id, 'view-packing');
+  assert.ok(!menuIds(row).includes('view-packing'));
+  assert.equal(row.groups.find(g => g.label === 'Billing').items[0].id, 'create-invoice');
+  const assignment = rowFor({ ...packed, packingSentAt: null, packedAt: null, listAction: 'send-worker' });
+  assert.equal(assignment.preparation.id, 'send-worker');
+  assert.ok(!menuIds(assignment).includes('assignment'));
+});
+
+test('booking review cannot override help or expose a blocked share', () => {
+  const row = rowFor({ ...courierOrder, helpRequestedItems: 1, listAction: 'review-help',
+    fulfillment: { method: 'courier', action: 'review_booking', canCopy: false } }, 'courierPickup');
+  assert.equal(row.preparation.id, 'review-help');
+  assert.equal(row.emphasizeDelivery, false);
+  assert.ok(!menuIds(row).includes('share-courier'));
+});
+
+test('returns, collection and completed orders retain distinct controls', () => {
+  const held = rowFor({ ...courierOrder, stockReturn: { task: 'task' }, listAction: null });
+  assert.ok(!menuIds(held).some(id => ['assignment', 'share-courier', 'legacy-packing'].includes(id)));
+  const collection = rowFor({ ...packed, invoice: unpaid, fulfillment: { method: 'collection', action: 'collection' } });
+  assert.equal(collection.deliveryLabel, 'Confirm collection');
+  assert.equal(collection.action.id, 'add-payment');
+  assert.ok(!menuIds(collection).includes('add-payment'));
+  assert.equal(rowFor(delivered).deliveryLabel, 'Delivery history');
+  assert.ok(!menuIds(rowFor(delivered)).includes('share-courier'));
+});
+
+test('stock review stays on its existing stock link', () => {
+  const row = rowFor({ ...delivered, stockChecksPending: 2 });
+  assert.equal(row.action, null);
+  assert.ok(!menuIds(row).includes('review-reports'));
 });

@@ -4,7 +4,7 @@ import { packingSecondary, workerPrimary } from '../../utils/packing';
 
 const sections = {
   products: ['Products and quantities', 'Show all the items before sealing the carton.'],
-  carton: ['Packed carton', 'Show the closed carton with the written details clearly visible.'],
+  carton: ['Packed & Labelled Carton', 'Show the closed carton with the written details clearly visible.'],
   pickup_location: ['Pickup location', 'Show where to find the carton. You can circle it in your phone gallery first.'],
   delivery: ['Delivery photo', 'Show the parcels at handoff or a signed delivery slip. Keep faces and contact details out of view.'],
 };

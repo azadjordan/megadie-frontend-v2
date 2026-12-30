@@ -1,7 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildWorkerOrderShareText } from "./orderWorkerShare.js";
-import { buildCourierShareText, canCopySavedCourierMessage, getCourierMissingFields, hasCourierProfileChanges } from "./orderCourierShare.js";
+import { buildCourierShareText, canCopySavedCourierMessage, getCourierMissingFields, hasCourierProfileChanges, sameCourierContact } from "./orderCourierShare.js";
+
+test("check the saved courier and chat number again before copying", () => {
+  const provider = { _id: 'a', name: 'Courier A', phoneNumber: '+971501111111' };
+  const order = { fulfillment: { courier: 'a', provider } };
+  const edited = values => ({ fulfillment: { courier: 'a', provider: { ...provider, ...values } } });
+  assert.equal(sameCourierContact(order, edited({})), true);
+  assert.equal(sameCourierContact(order, edited({ whatsappNumber: '+971502222222' })), false);
+  assert.equal(sameCourierContact(order, edited({ phoneNumber: '+971502222222' })), false);
+  assert.equal(sameCourierContact(order, edited({ _id: 'b' })), false);
+  assert.equal(sameCourierContact(order, { fulfillment: { courier: '' } }), false);
+  assert.equal(sameCourierContact({}, {}), true);
+});
 
 const white = "RIB|GRO|1-IN|WHITE|029|A+|100YD-ROLL";
 const cream = "RIB|GRO|1-IN|CREAM|815|A+|100YD-ROLL";

@@ -41,6 +41,7 @@ export const apiSlice = createApi({
     'User',
     'FilterConfig',
     'Category',
+    'Courier',
     'Quote',
     'UserPrice',
     'PriceRule',

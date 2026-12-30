@@ -4,7 +4,7 @@ import { courierPickupConfig } from '../../config/courierConfig';
 import { useUpdateOrderDeliveryMutation } from '../../features/orders/ordersApiSlice';
 import { copyTextToClipboard } from '../../utils/clipboard';
 import { needsMapReview } from '../../utils/customerLocation';
-import { buildCourierShareText, getCourierDeliveryProfile, getCourierMissingFields, hasCourierProfileChanges } from '../../utils/orderCourierShare';
+import { buildCourierShareText, getCourierDeliveryProfile, getCourierMissingFields, hasCourierProfileChanges, sameCourierContact } from '../../utils/orderCourierShare';
 import CourierDetailsModal from './CourierDetailsModal';
 
 const defaultNotes = () => Array.isArray(courierPickupConfig.courierNotes)
@@ -57,7 +57,7 @@ export default function DeliveryDetailsEditor({ order: sourceOrder, showCourierT
       }
       if (copy && order.fulfillment) {
         const latest = await onReload();
-        if (!latest?.fulfillment?.canCopy || latest.resolvedDelivery.revision !== saved.resolvedDelivery.revision)
+        if (!latest?.fulfillment?.canCopy || !sameCourierContact(order, latest) || latest.resolvedDelivery.revision !== saved.resolvedDelivery.revision)
           throw new Error('Delivery changed. Review the current order before copying.');
         saved = latest;
       }

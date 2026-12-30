@@ -1,3 +1,5 @@
+import { FiChevronDown } from 'react-icons/fi';
+import CourierSelector from '../../features/couriers/CourierSelector';
 import { useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import PackingDialog from '../packing/PackingDialog';
@@ -36,14 +38,16 @@ function Editor({ data, refreshing, reload, onClose }) {
   const [saveDefault,setDefault] = useState(false);
   const [map,setMap] = useState(false);
   const [confirmed,setConfirmed] = useState({});
-  const [courier,setCourier] = useState('');
+  const [courier,setCourier] = useState(plan.provider || null);
+  const courierId = courier?._id || null;
+  const courierChanged = method === 'courier' && (plan.courier || null) !== courierId;
   const [handoff,setHandoff] = useState(false);
   const [manual,setManual] = useState('');
   const [role,personId] = person.split('/');
   const dualRole = staff.find(user => user._id === personId && user.isWorker && user.isAdmin && user.canDeliverAsOwner);
   const worker = staff.find(user => user._id === packer && user.isWorker);
   const driver = staff.find(user => user._id === personId && (role === 'worker' ? user.isWorker : user.isAdmin && user.canDeliverAsOwner));
-  const deliveryChanged = method !== plan.method || (method === 'company' && person !== originalPerson) || plan.conflict;
+  const deliveryChanged = courierChanged || method !== plan.method || (method === 'company' && person !== originalPerson) || plan.conflict;
   const packerChanged = originalPacker !== packer;
   const isWorker = method === 'company' && role === 'worker';
   const location = !out && (method === 'courier' || method === 'company');
@@ -55,16 +59,21 @@ function Editor({ data, refreshing, reload, onClose }) {
   const missingDestination = !details.address?.trim() && !details.googleMapsUrl?.trim();
   const missingCourier = method === 'courier' && (missingDestination || !details.contactName?.trim() || !details.phoneNumber?.trim());
   const busy = mutation.isLoading || refreshing;
-  const cancellation = ['booked','review_booking'].includes(pickup.state) && method !== 'courier';
+  const hasBooking = ['booked','review_booking'].includes(pickup.state);
+  const emptyCourierLabel = hasBooking && !plan.courier ? 'Keep booking with ' + pickup.booking.courierName : 'Decide later';
+  const cancellation = hasBooking && (method !== 'courier' || courierChanged);
   const needsReservation = !out && !sheet.packedAt && sheet.items.some(item => item.reservedQty !== item.qty);
   const stop = packerChanged && sheet.sentAt && (packer === 'manual' || sheet.summary.pickedUnits > 0);
   const bases = [sheet.deliveryDetails, ...(saveDefault ? [sheet.customerLocation] : [])];
   const immediate = ready && handoff && method !== 'undecided';
+  const keepingBooking = hasBooking && !cancellation;
+  const reviewFirst = keepingBooking && (plan.unavailable || pickup.state === 'review_booking' || detailsChanged);
+  const courierBlocked = method === 'courier' && (keepingBooking ? reviewFirst : !courier?.isActive);
   const disabled = busy || !dirty || stale || error || plan.paused || initial.blocked ||
     (method === 'company' && (!driver || (out && (!confirmed.transfer || person === originalPerson)))) ||
     (needsReservation && (packerChanged || ready)) || (cancellation && !confirmed.cancel) || (stop && !confirmed.stop) || (manual && !confirmed.manual) ||
     (detailsChanged && !map && needsMapReview(bases,details)) ||
-    (immediate && (missingCourier || (isWorker && missingDestination) || !confirmed.handoff || (method === 'courier' && !courier.trim())));
+    (immediate && (missingCourier || (isWorker && missingDestination) || !confirmed.handoff || courierBlocked));
   const title = out ? 'Transfer responsibility' : sheet.sentAt || sheet.packedAt || plan.manual || sheet.pickupPlan ? 'Edit fulfillment' : 'Arrange fulfillment';
   const close = () => { if (!dirty || window.confirm('Discard unsaved changes?')) onClose(); };
   const change = (key,value) => { setDetails({ ...details,[key]:value }); setMap(false); };
@@ -76,11 +85,11 @@ function Editor({ data, refreshing, reload, onClose }) {
     try {
       await save({ id:sheet.orderId, expectedRevision:sheet.version, deliveryRevision:sheet.deliveryRevision,
         ...(packerChanged ? { packer, stopped:confirmed.stop } : {}),
-        ...(deliveryChanged ? { plan:{ method, ...(method === 'company' ? { [role]:personId } : {}) },
+        ...(deliveryChanged ? { plan:{ method, ...(method === 'company' ? { [role]:personId } : method === 'courier' ? { courierId } : {}) },
           confirmedHandover:confirmed.transfer, cancelledBooking:confirmed.cancel } : {}),
         ...(detailsChanged ? { details, confirmedMapLocation:map, saveCustomerLocation:saveDefault, expectedCustomerLocation:sheet.customerLocation } : {}),
         ...(instructionsChanged ? { driverInstructions:instructions } : {}),
-        ...(manual ? { manual, confirmedSources:confirmed.manual, handoff:immediate, courierName:courier.trim(),
+        ...(manual ? { manual, confirmedSources:confirmed.manual, handoff:immediate,
           confirmedBooking:confirmed.handoff, confirmedReceived:confirmed.handoff } : {}),
       }).unwrap();
       toast.success('Fulfillment saved.');
@@ -130,8 +139,26 @@ function Editor({ data, refreshing, reload, onClose }) {
           </select></label>}
         {out && check('transfer','The carton is physically with the selected person.')}
       </>}
-      {pickup.booking && ['booked','review_booking'].includes(pickup.state) &&
-        <p className="text-sm font-medium">Existing courier booking · {pickup.booking.courierName}</p>}
+      {method === 'courier' && (!immediate || hasBooking) && <label className="block text-sm font-semibold">
+        Courier {!hasBooking && <span className="font-normal text-slate-500">(optional)</span>}
+        <span className="relative mt-1 flex min-h-11 items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-normal focus-within:ring-2 focus-within:ring-blue-600">
+          <span className="min-w-0 break-words" aria-hidden="true">{courier?.name || emptyCourierLabel}</span>
+          <FiChevronDown aria-hidden="true" className="shrink-0" />
+          <select aria-label="Courier" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={courierId || ''} onChange={e => {
+            setCourier(initial.couriers.find(row => row._id === e.target.value) || null);
+            setConfirmed({...confirmed, cancel:false, handoff:false});
+          }}>
+            <option value="">{emptyCourierLabel}</option>
+            {courier && !initial.couriers.some(row => row._id === courierId) &&
+              <option value={courierId} disabled={!courier.isActive}>{courier.name}{!courier.isActive && ' · Inactive'}</option>}
+            {initial.couriers.map(row => <option key={row._id} value={row._id}>{row.name}</option>)}
+          </select>
+        </span>
+      </label>}
+      {method === 'courier' && plan.unavailable && !courierChanged &&
+        <p className="text-sm text-amber-800">This courier is unavailable. Review the arrangement before pickup.</p>}
+      {pickup.booking && hasBooking &&
+        <p className="break-words text-sm font-medium">Existing courier booking · {pickup.booking.courierName}</p>}
       {cancellation && check('cancel','I cancelled the pickup with ' + pickup.booking.courierName + '.')}
       {location && <details open={missingDestination || missingCourier} className="rounded-xl border border-slate-200 p-3">
         <summary className="cursor-pointer text-sm font-semibold">Delivery details</summary>
@@ -157,12 +184,14 @@ function Editor({ data, refreshing, reload, onClose }) {
           {item.allocations.map(a => <p key={a.allocationId}>{a.slot} · {a.qty}</p>)}</div>)}
         {manual && check('manual',ready ? 'I prepared the complete carton from these slots and verified all quantities.' : 'Reopen preparation and keep the recorded picks.')}
         {ready && method !== 'undecided' && <label className="flex gap-2 text-sm"><input type="checkbox" checked={handoff} onChange={e=>{setHandoff(e.target.checked);setConfirmed({...confirmed,handoff:false});}} />Record handoff now</label>}
-        {immediate && method === 'courier' && <label className="block text-sm">Confirmed courier company<input className={input} value={courier} onChange={e=>{setCourier(e.target.value); setConfirmed({...confirmed,handoff:false});}} /></label>}
+        {immediate && method === 'courier' && !hasBooking &&
+          <CourierSelector selected={courier} onSelect={row => { setCourier(row); setConfirmed({...confirmed,handoff:false}); }} />}
+        {immediate && reviewFirst && <p className="text-sm text-amber-800">Turn off immediate handoff and review this booking before releasing the carton.</p>}
         {immediate && check('handoff',method === 'collection' ? 'The customer received the complete order.' : 'The selected person or confirmed courier has taken the carton.')}
       </div>}
       <div className="rounded-xl bg-slate-50 p-3 text-sm">
         {out ? 'Transfer to ' : (worker?.name || (packer === 'manual' ? 'Manual preparation' : 'Packing undecided')) + ' → '}
-        <strong>{method === 'company' ? driver?.name || 'Choose a person' : methods.find(([v])=>v===method)?.[1]}</strong>
+        <strong>{method === 'company' ? driver?.name || 'Choose a person' : method === 'courier' && courier ? courier.name : methods.find(([v])=>v===method)?.[1]}</strong>
       </div>
     </fieldset>}
   </PackingDialog>;

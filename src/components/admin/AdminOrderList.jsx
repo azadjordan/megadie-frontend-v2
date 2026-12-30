@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { Link } from 'react-router-dom';
 import { FiAlertCircle, FiArchive, FiCheckCircle, FiClock, FiCreditCard, FiExternalLink, FiFileText, FiPackage, FiSlash, FiTruck } from 'react-icons/fi';
-import { adminDeliveryLabels, getAdminDeliveryAction, getAdminOrderActionState, ORDER_DELIVERY_EVENTS } from '../../utils/adminOrderActions';
+import { getAdminOrderRowState } from '../../utils/adminOrderActions';
 import { orderDestination } from '../../utils/adminOrderListState';
 import { getOrderTotals } from '../../utils/orderTotals';
 import { formatInvoiceMoneyMinor, normalizeMinorUnitFactor } from '../../utils/invoiceMoney';
@@ -28,9 +28,10 @@ function StatusTag({ part }) {
 
 function Part({ label, part, children }) {
   return <div role="group" aria-label={label} className="min-w-0 space-y-1.5">
-    <p className="text-xs font-medium text-slate-500">{label}</p>
-    <StatusTag part={part} />
-    {part.detail && <p className="break-words text-xs leading-5 text-slate-600">{part.detail}</p>}
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <StatusTag part={part} />
+      {part.detail && <span className="min-w-0 break-words text-xs leading-5 text-slate-600">{part.detail}</span>}
+    </div>
     {part.evidenceLabel && <p className="break-words text-xs font-medium leading-5 text-slate-700">{part.evidenceLabel}</p>}
     {children}
     {part.picking && <div role="progressbar" aria-label="Products fully picked" aria-valuemin={0} aria-valuemax={part.picking.total} aria-valuenow={part.picking.collected} aria-valuetext={`${part.picking.collected} of ${part.picking.total} products fully picked`} className="h-1.5 w-full max-w-48 overflow-hidden rounded-full bg-blue-100"><div className="h-full rounded-full bg-blue-500" style={{ width: (part.picking.collected / part.picking.total * 100) + '%' }} /></div>}
@@ -50,7 +51,7 @@ function PackedSince({ value, observedAt }) {
   return <time dateTime={value} title={pickupTime.format(packed)} className="block text-xs text-slate-600">Packed {age}</time>;
 }
 
-function Delivery({ order, part, onAction, isBusy, observedAt }) {
+function Delivery({ order, row, part, onAction, isBusy, observedAt }) {
   if (order.stockReturn?.task) {
     const task = order.stockReturn;
     const status = task.releasedAt ? { label: 'Stock released', tone: 'complete' } :
@@ -59,12 +60,11 @@ function Delivery({ order, part, onAction, isBusy, observedAt }) {
       <Link to={'/admin/returns/' + task.task} className={textAction}>{task.issues ? 'Review return issues' : 'View return'}</Link>
     </Part>;
   }
-  const action = getAdminDeliveryAction(order);
-  const label = action === 'fulfillment' ? 'Delivery options' : adminDeliveryLabels[action];
+  const { delivery: action, deliveryLabel: label, emphasizeDelivery } = row;
   return <Part label="Delivery" part={part}>
     {action === 'arrange_pickup' && order.packedAt && <PackedSince value={order.packedAt} observedAt={observedAt} />}
     {label && <button type="button" onClick={() => onAction(order, { id: 'delivery' })}
-      disabled={isBusy(order, 'delivery')} className={textAction}>{label}</button>}
+      disabled={isBusy(order, 'delivery')} className={emphasizeDelivery ? button + ' bg-blue-700 text-white hover:bg-blue-800' : textAction}>{label}</button>}
   </Part>;
 }
 
@@ -120,42 +120,60 @@ function Stock({ order, state, query, labeled = false }) {
   </div>;
 }
 
-const isDeliveryAction = id => Boolean(ORDER_DELIVERY_EVENTS[id]) || ['delivery-assignment', 'delivery-details', 'delivery-method'].includes(id);
-
 function Actions({ order, state, query, onAction, isBusy }) {
-  const action = isDeliveryAction(state.primaryAction?.id)
-    ? state.secondaryActions.find(item => item.id === 'create-invoice') : state.primaryAction;
-  const secondary = state.secondaryActions.filter(item => !isDeliveryAction(item.id) && item.id !== action?.id &&
-    (!order.stockReturn?.task || !['assignment', 'legacy-packing', 'send-worker'].includes(item.id)));
-  const href = action && actionHref(order, action, query);
-  const color = action?.quiet ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' : 'bg-blue-700 text-white hover:bg-blue-800';
-  const busy = action && isBusy(order, action.id);
-  const content = action && <><AdminOrderActionIcon id={action.id} busy={busy} /><span className="min-w-0">{busy ? 'Working…' : action.label}</span></>;
+  const { action, groups, emphasizeDelivery } = state.row;
   return <div className="flex flex-wrap items-start justify-end gap-2">
-    {action && (href && !busy ? <Link to={href} title={action.reason || undefined} className={button + ' ' + color}>{content}</Link> : <button type="button" className={button + ' ' + color} title={action.reason || undefined} disabled={busy} onClick={() => onAction(order, action)}>{content}</button>)}
-    <AdminOrderMoreMenu label={(order.user?.name || 'Client unavailable') + ' · ' + (order.orderNumber || order._id)} items={secondary.map(item => ({ ...item, href: actionHref(order, item, query), disabled: isBusy(order, item.id) }))} onAction={item => onAction(order, item)} />
+    {action && <RowAction order={order} action={action} query={query} onAction={onAction} isBusy={isBusy} quiet={emphasizeDelivery} />}
+    <AdminOrderMoreMenu label={(order.user?.name || 'Client unavailable') + ' · ' + (order.orderNumber || order._id)}
+      groups={groups.map(group => ({ ...group, items: group.items.map(item => ({
+        ...item, href: actionHref(order, item, query), disabled: isBusy(order, item.id),
+      })) }))} onAction={item => onAction(order, item)} />
   </div>;
 }
 
-export default function AdminOrderList({ orders, query, desktop, onAction, isBusy, observedAt }) {
-  const rows = orders.map(order => ({ order, state: getAdminOrderActionState(order) }));
+function RowAction({ order, action, query, onAction, isBusy, quiet }) {
+  const href = actionHref(order, action, query);
+  const color = quiet ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' : 'bg-blue-700 text-white hover:bg-blue-800';
+  const busy = isBusy(order, action.id);
+  const content = <><AdminOrderActionIcon id={action.id} busy={busy} /><span className="min-w-0">{busy ? 'Working…' : action.label}</span></>;
+  return href && !busy ? <Link to={href} title={action.reason || undefined} className={button + ' ' + color}>{content}</Link> : <button type="button" className={button + ' ' + color} title={action.reason || undefined} disabled={busy} onClick={() => onAction(order, action)}>{content}</button>;
+}
+
+function Fulfillment({ order, state, query, onAction, isBusy, observedAt }) {
+  return <div className="space-y-3">
+    <Part label="Preparation" part={state.preparation}>
+      {state.row.preparation && <RowAction order={order} action={state.row.preparation} query={query} onAction={onAction} isBusy={isBusy} quiet={state.row.emphasizeDelivery} />}
+    </Part>
+    <Delivery order={order} row={state.row} part={state.delivery} onAction={onAction} isBusy={isBusy} observedAt={observedAt} />
+  </div>;
+}
+
+export default function AdminOrderList({ orders, query, work, desktop, onAction, isBusy, observedAt }) {
+  const rows = orders.map(order => ({ order, state: getAdminOrderRowState(order, work) }));
   if (!desktop) return <div className="grid gap-3">{rows.map(({ order, state }) => <article key={order._id} aria-label={'Order ' + (order.orderNumber || order._id)} className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
     <Identity order={order} query={query} />
-    <div className="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-5">
-      <Part label="Preparation" part={state.preparation} /><Delivery order={order} part={state.delivery} onAction={onAction} isBusy={isBusy} observedAt={observedAt} />
+    <div className="space-y-2 border-y border-slate-100 py-3">
+      <h3 className="text-xs font-semibold text-slate-500">Fulfillment</h3>
+      <Fulfillment order={order} state={state} query={query} onAction={onAction} isBusy={isBusy} observedAt={observedAt} />
+    </div>
+    <div className="grid min-w-0 grid-cols-2 items-start gap-4">
       <Billing order={order} state={state} onAction={onAction} isBusy={isBusy} labeled /><Stock order={order} state={state} query={query} labeled />
     </div>
-    <div className="border-t border-slate-100 pt-3"><Actions order={order} state={state} query={query} onAction={onAction} isBusy={isBusy} /></div>
+    <div className="border-t border-slate-100 pt-3">
+      <Actions order={order} state={state} query={query} onAction={onAction} isBusy={isBusy} />
+    </div>
   </article>)}</div>;
   return <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><table className="w-full table-fixed text-left" aria-label="Admin orders">
-    <colgroup><col className="w-[22%]" /><col className="w-[22%]" /><col className="w-[22%]" /><col className="w-[15%]" /><col className="w-[19%]" /></colgroup>
-    <thead><tr className="bg-slate-50 text-xs text-slate-600">{['Order / client', 'Preparation & delivery', 'Billing', 'Stock', 'Next action'].map((label, index) => <th key={label} scope="col" className={'border-b border-slate-200 px-3 py-3 font-semibold ' + (index === 4 ? 'text-right' : '')}>{label}</th>)}</tr></thead>
+    <colgroup><col className="w-[20%]" /><col className="w-[28%]" /><col className="w-[18%]" /><col className="w-[14%]" /><col className="w-[20%]" /></colgroup>
+    <thead><tr className="bg-slate-50 text-xs text-slate-600">{['Order / client', 'Fulfillment', 'Billing', 'Stock', 'Actions'].map((label, index) => <th key={label} scope="col" className={'border-b border-slate-200 px-3 py-3 font-semibold ' + (index === 4 ? 'text-right' : '')}>{label}</th>)}</tr></thead>
     <tbody>{rows.map(({ order, state }) => <tr key={order._id} className="odd:bg-white even:bg-slate-50 hover:bg-slate-100/80 focus-within:bg-slate-100/80 transition-colors">
       <td className="border-b border-slate-100 px-3 py-4 align-top"><Identity order={order} query={query} /></td>
-      <td className="space-y-4 border-b border-slate-100 px-3 py-4 align-top"><Part label="Preparation" part={state.preparation} /><Delivery order={order} part={state.delivery} onAction={onAction} isBusy={isBusy} observedAt={observedAt} /></td>
+      <td className="space-y-4 border-b border-slate-100 px-3 py-4 align-top"><Fulfillment order={order} state={state} query={query} onAction={onAction} isBusy={isBusy} observedAt={observedAt} /></td>
       <td className="border-b border-slate-100 px-3 py-4 align-top"><Billing order={order} state={state} onAction={onAction} isBusy={isBusy} /></td>
       <td className="border-b border-slate-100 px-3 py-4 align-top"><Stock order={order} state={state} query={query} /></td>
-      <td className="border-b border-slate-100 px-3 py-4 align-top"><Actions order={order} state={state} query={query} onAction={onAction} isBusy={isBusy} /></td>
+      <td className="border-b border-slate-100 px-3 py-4 align-top">
+        <Actions order={order} state={state} query={query} onAction={onAction} isBusy={isBusy} />
+      </td>
     </tr>)}</tbody>
   </table></div>;
 }

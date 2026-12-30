@@ -1,19 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FiImage, FiShare2 } from 'react-icons/fi';
 import { apiBaseUrl } from '../../app/apiSlice';
 import { useGetOrderEvidenceQuery } from '../../features/packing/workerEvidenceApiSlice';
 import { packingPrimary, packingSecondary } from '../../utils/packing';
 
-function PhotoSelection({ orderId, items, refresh }) {
+function PhotoSelection({ orderId, items, refresh, selectAll }) {
   const [photos, setPhotos] = useState([]);
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(null);
-  const [selected, setSelected] = useState([]);
+  const [selected, setSelected] = useState(() => selectAll ? items.map(item => item.photoId) : []);
   const chosen = photos.filter(photo => selected.includes(photo.photoId));
   const files = chosen.map(photo => photo.file);
-  const canShare = Boolean(photos.length && navigator.share && navigator.canShare?.({ files: photos.map(photo => photo.file) }));
+  const canShare = Boolean(photos.length && navigator.share && navigator.canShare?.({ files: [photos[0].file] }));
+  const canShareSelection = canShare && files.length > 0 && navigator.canShare({ files });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -32,7 +33,7 @@ function PhotoSelection({ orderId, items, refresh }) {
           const file = new File([blob], location ? 'pickup-location.jpg' : 'carton-' + (index + 1) + '.jpg', { type: 'image/jpeg' });
           const url = URL.createObjectURL(file);
           urls.push(url);
-          return { photoId, file, url, label: location ? 'Pickup location' : 'Packed carton ' + (index + 1) };
+          return { photoId, category, file, url, label: location ? 'Pickup location' : 'Packed & Labelled Carton ' + (index + 1) };
         }));
         if (!controller.signal.aborted) setPhotos(loaded);
       } catch {
@@ -49,7 +50,10 @@ function PhotoSelection({ orderId, items, refresh }) {
     try {
       const { data } = await refresh().unwrap();
       const targets = photo ? [photo] : chosen;
-      if (!targets.every(target => data.shareable?.some(item => item.photoId === target.photoId))) return;
+      if (!targets.every(target => data.shareable?.some(item => item.photoId === target.photoId && item.category === target.category))) {
+        setError('The pickup photos changed. Check the latest selection.');
+        return;
+      }
       if (photo) {
         const link = document.createElement('a');
         link.href = photo.url;
@@ -71,35 +75,40 @@ function PhotoSelection({ orderId, items, refresh }) {
         className={expanded === photo.photoId ? 'basis-full' : 'h-16 w-20'}>
         <img src={photo.url} alt={photo.label} className="mx-auto h-full max-h-[50dvh] w-full rounded-lg bg-slate-100 object-contain" />
       </button>
-      <label className="flex min-h-11 grow items-center gap-2 font-medium">
-        {canShare && <input type="checkbox" disabled={busy} className="h-5 w-5" checked={selected.includes(photo.photoId)}
+      <label className="flex min-h-11 min-w-0 flex-1 basis-36 items-center gap-2 font-medium">
+        {canShare && <input type="checkbox" disabled={busy} className="h-5 w-5 shrink-0" checked={selected.includes(photo.photoId)}
           onChange={e => setSelected(e.target.checked ? [...selected, photo.photoId] : selected.filter(id => id !== photo.photoId))} />}
         {photo.label}
       </label>
       <button type="button" disabled={busy} aria-label={'Download ' + photo.label} className={packingSecondary} onClick={() => send(photo)}>Download</button>
     </div>)}
-    {canShare && <button type="button" className={packingPrimary} disabled={!files.length || busy} onClick={() => send()}>
+    {canShare && <button type="button" className={packingPrimary} disabled={!canShareSelection || busy} onClick={() => send()}>
       <FiShare2 aria-hidden="true" />Share selected photos
     </button>}
+    {photos.length > 0 && !canShare && <p className="text-xs text-slate-600">Download the photos and attach them in WhatsApp.</p>}
+    {canShare && files.length > 0 && !canShareSelection && <p>Choose fewer photos to share at once.</p>}
     {error && <p role="alert" className="text-rose-700">{error}</p>}
     {error && !photos.length && <button type="button" className={packingSecondary}
       onClick={() => { setError(''); refresh(); setRetry(retry + 1); }}>Refresh photos</button>}
   </div>;
 }
 
-export default function PickupPhotos({ orderId }) {
-  const [open, setOpen] = useState(false);
+export default function PickupPhotos({ orderId, inline = false }) {
+  const [open, setOpen] = useState(inline);
   const { currentData, refetch, isError } = useGetOrderEvidenceQuery({ orderId }, {
     skip: !open, refetchOnMountOrArgChange: true, refetchOnFocus: true, pollingInterval: 30000,
   });
-  const items = currentData?.data?.shareable;
+  const shareable = currentData?.data?.shareable;
+  const items = useMemo(() => shareable?.filter(item =>
+    item.category === 'carton' || item.category === 'pickup_location'), [shareable]);
   return <section className="space-y-3 text-sm">
+    {inline ? <h3 className="font-semibold text-slate-900">Pickup photos</h3> :
     <button type="button" aria-expanded={open} className={packingSecondary} onClick={() => setOpen(!open)}>
       <FiImage aria-hidden="true" />Pickup photos
-    </button>
+    </button>}
     {open && (isError ? <button type="button" className={packingSecondary} onClick={refetch}>Retry pickup photos</button>
       : !currentData ? <p role="status">Checking photos…</p>
       : !items?.length ? <p>No current carton or pickup location photos.</p>
-      : <PhotoSelection key={items.map(item => item.photoId).join()} items={items} orderId={orderId} refresh={refetch} />)}
+      : <PhotoSelection key={items.map(item => item.photoId).join()} items={items} orderId={orderId} refresh={refetch} selectAll={inline} />)}
   </section>;
 }

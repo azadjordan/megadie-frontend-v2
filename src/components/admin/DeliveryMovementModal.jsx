@@ -1,3 +1,4 @@
+import CourierSelector from '../../features/couriers/CourierSelector';
 import { useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import PackingDialog from '../packing/PackingDialog';
@@ -48,12 +49,13 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
   const needsMethod = !plan && ['departed', 'delivered'].includes(action) && !view.isOut && !view.deliveryWorker;
   const planned = ['courier', 'collection'].includes(pickup?.plan) ? pickup.plan : '';
   const method = draft?.method ?? planned;
-  const handler = draft?.handler ?? (pickup?.state === 'booked' ? pickup.booking?.courierName || '' : '');
+  const booking = pickup?.state === 'booked' ? pickup.booking : null;
+  const courier = draft?.courier;
   const event = (needsMethod && method === 'collection') || (plan?.method === 'collection' && !view.isOut && ['departed','delivered'].includes(action)) ? 'collected' : action;
   const needsConfirmation = action === 'reshelved' || action === 'corrected';
   const stale = draft && draft.version !== view.version;
   const busy = saving || refreshing;
-  const invalidMethod = needsMethod && (!['azad', 'momani', 'courier', 'collection'].includes(method) || (method === 'courier' && !handler.trim()));
+  const invalidMethod = needsMethod && (!['azad', 'momani', 'courier', 'collection'].includes(method) || (method === 'courier' && !booking && !courier));
   const reason = action === 'departed' ? view.departureReadyReason ?? view.readyReason
     : action === 'delivered' ? view.readyReason : '';
   const alreadyReshelved = action === 'reshelved' && view.movement?.slotsReturnedAt && !view.holdsGoods && view.status === 'Shipping';
@@ -69,7 +71,7 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
   }[event];
 
   function change(values) {
-    setDraft({ method, handler, version: view.version, ...values });
+    setDraft({ method, courier, version: view.version, ...values });
   }
 
   async function submit(e) {
@@ -79,7 +81,7 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
     try {
       const owner = deliveryOwners.get(method);
       await save({ id: order._id, expectedRevision: view.version, action: event,
-        ...(needsMethod ? { method: owner ? 'company' : method, ...(owner || method === 'courier' ? { handler: owner || handler.trim() } : {}) } : {}),
+        ...(needsMethod ? { method: owner ? 'company' : method, ...(owner ? { handler: owner } : method === 'courier' && !booking ? { courierId: courier._id } : {}) } : {}),
         ...(direct ? { note: note.trim() } : {}),
         ...(action === 'corrected' ? { confirmedCorrection: confirmed, note: note.trim() } : {}),
         confirmedReady: true, confirmedReceived: true, confirmedReturn: true,
@@ -107,7 +109,7 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
       <p className="text-sm leading-6 text-slate-600">{descriptions[event]}</p>
       {view.isOut && ['delivered', 'returned'].includes(action) &&
         <p className="text-sm font-medium">Handed to {view.movement?.handler || view.deliveryWorker?.name || 'delivery team'}</p>}
-      {plan && !view.isOut && ['departed','delivered'].includes(action) && <p className="font-semibold">{plan.label}{pickup?.booking && ' · ' + pickup.booking.courierName}</p>}
+      {plan && !view.isOut && ['departed','delivered'].includes(action) && <p className="break-words font-semibold">{plan.label}{pickup?.booking && ' · ' + pickup.booking.courierName}</p>}
       {!plan && !view.isOut && ['departed', 'delivered'].includes(action) && (view.deliveryWorker
         ? <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
           <div><p className="text-xs text-slate-500">Delivery worker</p><p className="font-semibold">{view.deliveryWorker.name}</p></div>
@@ -115,15 +117,15 @@ export function DeliveryMovementForm({ order, action, view, saving, refreshing, 
         </div>
         : <fieldset disabled={busy || Boolean(error) || stale} className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
           <label className="text-sm font-medium">Delivery method
-            <select className={methodInput} value={method} onChange={e => change({ method: e.target.value, handler: '' })}>
+            <select className={methodInput} disabled={Boolean(booking)} value={method} onChange={e => change({ method: e.target.value, courier: null })}>
               <option value="">Choose delivery method</option>
               {[...deliveryOwners].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               <option value="courier">Courier</option><option value="collection">Customer collection</option>
             </select>
           </label>
-          {method === 'courier' && <label className="text-sm font-medium">Courier name
-            <input className={methodInput} value={handler} onChange={e => change({ handler: e.target.value })} maxLength={120} required />
-          </label>}
+          {method === 'courier' && (booking
+            ? <p className="self-center break-words font-medium">Booked with {booking.courierName}</p>
+            : <div className="min-w-0 sm:col-span-2"><CourierSelector selected={courier} onSelect={row => change({ courier: row })} /></div>)}
         </fieldset>)}
       {view.manualPreparation && ['departed', 'delivered'].includes(action) &&
         <p className="text-xs leading-5 text-slate-600">The complete order must be prepared from its reserved slots.</p>}

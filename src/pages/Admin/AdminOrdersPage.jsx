@@ -20,8 +20,6 @@ import AdminOrderList from "../../components/admin/AdminOrderList";
 import DeleteOrderPreviewModal from "../../components/admin/DeleteOrderPreviewModal";
 import { copyTextToClipboard } from "../../utils/clipboard";
 import {
-  buildCourierShareText,
-  canCopySavedCourierMessage,
   getCourierDeliveryProfile,
   getCourierMissingFields,
   hasCourierProfileChanges,
@@ -30,12 +28,10 @@ import { buildAdminOrderShareText } from "../../utils/orderShare";
 import { buildWorkerOrderShareText, getWorkerProblems } from "../../utils/orderWorkerShare";
 import {
   ADMIN_ORDER_ACTION_IDS,
-  canCopyCourierFromList,
 } from "../../utils/adminOrderActions";
 import { buildPaymentDefaults } from "../../utils/paymentFormDefaults";
 import {
   useDeleteOrderByAdminMutation,
-  useLazyGetOrderByIdQuery,
   useGetOrdersAdminQuery,
   useGetOrdersWorkSummaryQuery,
   useLazyGetOrderFulfillmentSheetQuery,
@@ -253,7 +249,6 @@ export default function AdminOrdersPage() {
     useDeleteOrderByAdminMutation();
   const [getOrderDeletePreview] = useLazyGetOrderDeletePreviewQuery();
   const [getWorkerSheet] = useLazyGetOrderFulfillmentSheetQuery();
-  const [getOrderDetails] = useLazyGetOrderByIdQuery();
   const [updateOrderStatus, { isLoading: isUpdatingStatus }] =
     useUpdateOrderByAdminMutation();
 
@@ -355,31 +350,6 @@ export default function AdminOrdersPage() {
     } catch {
       toast.error("Failed to copy order.");
     } finally {
-      setCopyId(null);
-    }
-  }
-
-  async function onCopyCourier(order) {
-    if (!order?._id || workerLoadingId || copyId || deliveryLock.current) return;
-    deliveryLock.current = true;
-    setCopyId(order._id);
-    try {
-      const { data: latest } = await getOrderDetails(order._id, false).unwrap();
-      if (!latest || !canCopyCourierFromList(latest)) {
-        toast.error('Delivery changed. Refresh the order to review its current delivery options.');
-        return;
-      }
-      if (!canCopySavedCourierMessage(latest)) {
-        setDeliverySection('message');
-        setDeliveryOrderId(order._id);
-        return;
-      }
-      await copyTextToClipboard(buildCourierShareText(latest));
-      toast.success('Courier message copied.');
-    } catch (err) {
-      toast.error(friendlyApiError(err, 'Could not copy the courier message. Try again.'));
-    } finally {
-      deliveryLock.current = false;
       setCopyId(null);
     }
   }
@@ -822,10 +792,13 @@ export default function AdminOrdersPage() {
       case 'send-worker':
       case 'assignment': openPrepareOrder(order); break;
       case 'legacy-packing': openLegacyPrepareOrder(order); break;
+      case ADMIN_ORDER_ACTION_IDS.SHARE_COURIER:
+        setDeliverySection('share');
+        setDeliveryOrderId(order._id);
+        break;
       case 'delivery': setDeliveryOrderId(order._id); break;
       case ADMIN_ORDER_ACTION_IDS.PHOTOS_NOTES: setEvidenceOrderId(order._id); break;
       case 'copy-summary': onCopy(order); break;
-      case ADMIN_ORDER_ACTION_IDS.COPY_COURIER: onCopyCourier(order); break;
       case 'delete-order': onDelete(order); break;
       case 'pdf': onInvoicePdf(order); break;
       case 'add-payment': openAddPayment(order); break;
@@ -873,8 +846,12 @@ export default function AdminOrdersPage() {
       </div>
       {isError && <div role="alert" className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900"><p>{ordersRes ? 'Could not refresh orders. Last successful results are shown.' : 'Could not load orders.'}</p><ErrorMessage error={error} /><button type="button" onClick={refetchOrders} className="min-h-11 font-medium underline">Retry orders</button></div>}
       {isDebouncing || (!ordersRes && (isLoading || isFetching)) ? <Loader /> : ordersRes && ![401,403].includes(error?.status) ? rows.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center"><p className="text-sm font-medium text-slate-800">No orders found</p><p className="mt-2 text-sm text-slate-500">{search || paymentStatus !== 'all' || status !== 'all' ? 'No orders match these filters.' : work === 'all' ? 'No orders to show yet.' : 'No orders in this shortcut.'}</p></div> : <>
-        <AdminOrderList orders={rows} observedAt={ordersReadAt} query={listQueryString} desktop={isDesktopOrdersLayout} onAction={onPrimaryAction} isBusy={isActionBusy} />
-        <div className="flex justify-start sm:justify-end"><AdminPagination pagination={pagination} onPageChange={changeOrderPage} showSinglePage /></div>
+        <AdminOrderList orders={rows} work={work} observedAt={ordersReadAt} query={listQueryString} desktop={isDesktopOrdersLayout} onAction={onPrimaryAction} isBusy={isActionBusy} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" className="min-h-11 text-sm font-medium text-blue-700 hover:underline"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Back to top</button>
+          <AdminPagination pagination={pagination} onPageChange={changeOrderPage} showSinglePage />
+        </div>
       </> : null}
 
       <CreateInvoiceModal

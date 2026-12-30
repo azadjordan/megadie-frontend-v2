@@ -6,7 +6,7 @@ import { useDispatch, useSelector, useStore } from "react-redux";
 import {
   FiMenu, FiX, FiHome, FiFileText, FiPackage, FiCreditCard,
   FiDollarSign, FiTrendingUp, FiUsers, FiBox, FiTag, FiFilter,
-  FiGrid, FiArrowLeft, FiBarChart2, FiLogOut, FiUser,
+  FiTruck, FiGrid, FiArrowLeft, FiBarChart2, FiLogOut, FiUser,
 } from "react-icons/fi";
 import { toast } from "react-toastify";
 import { apiSlice } from "../../app/apiSlice";
@@ -29,6 +29,7 @@ const navigationGroups = [
   ] },
   { label: 'Management', items: [
     { to: '/admin/users', label: 'Users', icon: FiUsers },
+    { to: '/admin/couriers', label: 'Couriers', icon: FiTruck },
     { to: '/admin/categories', label: 'Categories', icon: FiGrid },
     { to: '/admin/price-rules', label: 'Pricing Rules', icon: FiTag },
     { to: '/admin/filter-configs', label: 'Filter Configs', icon: FiFilter },

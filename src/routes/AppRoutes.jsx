@@ -71,6 +71,7 @@ const AdminFinanceLayout = lazy(() => import("../components/layout/AdminFinanceL
 const AdminClientAccountsPage = lazy(() => import("../pages/Admin/AdminClientAccountsPage"));
 const AdminPaymentsPage = lazy(() => import("../pages/Admin/AdminPaymentsPage"));
 const AdminUsersPage = lazy(() => import("../pages/Admin/AdminUsersPage"));
+const AdminCouriersPage = lazy(() => import("../pages/Admin/AdminCouriersPage"));
 const AdminUserDetailsPage = lazy(() =>
   import("../pages/Admin/AdminUserDetailsPage")
 );
@@ -253,6 +254,7 @@ export default function AppRoutes() {
             <Route path="payments" element={<AdminPaymentsPage />} />
           </Route>
           <Route path="users" element={<AdminUsersPage />} />
+          <Route path="couriers" element={<AdminCouriersPage />} />
           <Route path="users/:id/edit" element={<AdminUserDetailsPage />} />
           <Route
             path="inventory"

@@ -82,6 +82,15 @@ export const getCourierMissingFields = (profile = {}) => {
 export const canCopySavedCourierMessage = (order) =>
   Boolean(order?.resolvedDelivery?.savedToOrder) && getCourierMissingFields(order.resolvedDelivery.details).length === 0;
 
+// A directory edit can change the WhatsApp recipient without changing the order revision.
+export function sameCourierContact(previous, latest) {
+  const a = previous.fulfillment?.provider;
+  const b = latest.fulfillment?.provider;
+  return previous.fulfillment?.courier === latest.fulfillment?.courier &&
+    a?._id === b?._id && a?.name === b?.name &&
+    (a?.whatsappNumber || a?.phoneNumber) === (b?.whatsappNumber || b?.phoneNumber);
+}
+
 export const buildCourierShareText = (
   order,
   { pickupConfig = courierPickupConfig, deliveryProfile } = {}

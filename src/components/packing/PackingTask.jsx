@@ -233,7 +233,7 @@ export default function PackingTask({ orderId, admin = false, onAssignment, onDe
       <details className="text-sm text-slate-500"><summary className="min-h-11 cursor-pointer content-center">Full carton label</summary><p className="break-words pb-2 font-medium text-slate-700">{task.label}</p></details>
       {admin && <p className="text-sm font-medium text-slate-700">{packingUnitProgressLabel(unitSummary)} / {packingProgressLabel(task.summary)}</p>}
     </header>
-    {task.handoff && !task.packedAt && <p className="rounded-xl bg-indigo-50 p-3 font-medium text-indigo-900">{task.handoff}</p>}
+    {task.handoff && !task.packedAt && <p className="break-words rounded-xl bg-indigo-50 p-3 font-medium text-indigo-900">{task.handoff}</p>}
     {!admin && task.status === "Shipping" && !task.packedAt && task.itemsRevision > 0 && <OrderUpdateNotice task={task} />}
     {task.handoverAt && <p className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">This task was reassigned. Check the existing carton and saved picked quantities before continuing.</p>}
     {task.status !== "Shipping" && <p className="rounded-xl bg-slate-100 p-4 text-sm">Order {task.status.toLowerCase()}. Packing is read-only.</p>}
@@ -271,7 +271,7 @@ export default function PackingTask({ orderId, admin = false, onAssignment, onDe
       </article>;
     })}</div>
     {editable && <footer className="sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-sm font-semibold tabular-nums">{packingUnitProgressLabel(unitSummary)}</p><p className="text-xs tabular-nums text-slate-500">{unitsLeft} remaining</p></div>{task.canPack ? <p className="mt-1 text-xs text-slate-500">{!admin && task.workerEvidenceEnabled ? 'Photograph the items before sealing, then the labeled carton.' : 'All units picked. Pack and label the carton, then finish.'}</p> : hasAlternativeWork && !hasReadyLocation ? <p className="mt-1 text-xs text-amber-800">Review the shortage to continue at another location.</p> : task.helpRequestedItems > 0 && !hasReadyLocation && <p className="mt-1 text-xs text-amber-800">Waiting for admin</p>}</div>
+      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-sm font-semibold tabular-nums">{packingUnitProgressLabel(unitSummary)}</p><p className="text-xs tabular-nums text-slate-500">{unitsLeft} remaining</p></div>{task.canPack ? <p className="mt-1 text-xs text-slate-500">{!admin && task.workerEvidenceEnabled ? 'Photograph the items before sealing, then the packed and labelled carton.' : 'All units picked. Pack and label the carton, then finish.'}</p> : hasAlternativeWork && !hasReadyLocation ? <p className="mt-1 text-xs text-amber-800">Review the shortage to continue at another location.</p> : task.helpRequestedItems > 0 && !hasReadyLocation && <p className="mt-1 text-xs text-amber-800">Waiting for admin</p>}</div>
       <button ref={finishButton} type="button" disabled={blocked || !task.canPack} className={packingPrimary + ' shrink-0'} onClick={() => {
         if (!admin && task.workerEvidenceEnabled) setConfirmPacking(true);
         else write('packed');

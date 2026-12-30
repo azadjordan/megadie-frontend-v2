@@ -57,7 +57,7 @@ function FulfillmentWorkCard({ card, primary, refresh, returnTo, onNavigate }) {
       <span className="break-all text-slate-500">Carton {packingCartonReference(card)}</span>
     </div>
     <h3 className="mt-2 break-words text-xl font-semibold leading-snug text-slate-950">{card.customerName}</h3>
-    {packing && card.handoff && <p className="mt-1 text-sm font-medium text-slate-700">{card.handoff}</p>}
+    {packing && card.handoff && <p className="break-words mt-1 text-sm font-medium text-slate-700">{card.handoff}</p>}
     <OrderCreatedAt value={card.createdAt} />
     {!waiting && <div className="mt-3 text-sm text-slate-700">
       {packing && card.summary?.pickedUnits > 0 ? <>
@@ -70,7 +70,7 @@ function FulfillmentWorkCard({ card, primary, refresh, returnTo, onNavigate }) {
     </div>}
     {(waiting || !packing || card.needsHelp || card.nextAction === 'packed') &&
       <p className={'mt-2 text-sm leading-5 ' + (card.needsHelp ? 'text-amber-800' : 'text-slate-600')}>
-        {card.nextAction === 'packed' && card.workerEvidenceEnabled ? 'Photograph the items before sealing, then the labeled carton.' : card.message}
+        {card.nextAction === 'packed' && card.workerEvidenceEnabled ? 'Photograph the items before sealing, then the packed and labelled carton.' : card.message}
       </p>}
     {!waiting && card.kind === 'delivery' && card.delivery && <div className="mt-3"><p className="line-clamp-2 break-words text-sm leading-6 text-slate-600">{card.delivery.address || 'Saved map location'}</p><div className="mt-3"><DeliveryContactActions delivery={card.delivery} /></div></div>}
     <div className={waiting ? 'mt-2' : 'mt-auto pt-5'}>

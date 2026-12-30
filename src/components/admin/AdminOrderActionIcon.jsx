@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import {
   FiAlertCircle, FiArchive, FiArrowRight, FiCheckSquare, FiClipboard,
   FiCopy, FiCreditCard, FiEye, FiFilePlus, FiFileText, FiImage, FiLoader,
-  FiMapPin, FiMessageSquare, FiPackage, FiPlayCircle,
+  FiMapPin, FiShare2, FiMessageSquare, FiPackage, FiPlayCircle,
   FiTrash2, FiTruck, FiUserCheck, FiRotateCcw, FiCheckCircle,
 } from 'react-icons/fi';
 
@@ -26,7 +26,7 @@ const icons = {
   'delivery-details': FiMapPin,
   'delivery-method': FiTruck,
   'copy-summary': FiCopy,
-  'copy-courier': FiCopy,
+  'share-courier': FiShare2,
   'legacy-packing': FiMessageSquare,
   'review-reports': FiClipboard,
   'delete-order': FiTrash2,

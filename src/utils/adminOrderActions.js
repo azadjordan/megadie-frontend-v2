@@ -25,7 +25,7 @@ export const ADMIN_ORDER_ACTION_IDS = Object.freeze({
   OPEN_ORDER: "open-order",
   PHOTOS_NOTES: 'photos-notes',
   SEND_WORKER: 'send-worker', VIEW_PACKING: 'view-packing', REVIEW_HELP: 'review-help',
-  ASSIGNMENT: 'assignment', DELIVERY_DETAILS: 'delivery-details', COPY_SUMMARY: 'copy-summary', COPY_COURIER: 'copy-courier',
+  ASSIGNMENT: 'assignment', DELIVERY_DETAILS: 'delivery-details', COPY_SUMMARY: 'copy-summary', SHARE_COURIER: 'share-courier',
   LEGACY_PACKING: 'legacy-packing', REVIEW_REPORTS: 'review-reports', DELETE_ORDER: 'delete-order', PDF: 'pdf',
 });
 
@@ -38,7 +38,7 @@ export const ADMIN_ORDER_ACTION_LABELS = Object.freeze({
   'photos-notes': 'Photos & notes',
   'send-worker': 'Assign packing', 'view-packing': 'View packing', 'review-help': 'Review issue',
   assignment: 'Packing worker', 'delivery-details': 'Delivery / courier details',
-  'copy-summary': 'Copy order summary', 'copy-courier': 'Copy courier message', 'legacy-packing': 'Manual packing message',
+  'copy-summary': 'Copy order summary', 'share-courier': 'Share with courier', 'legacy-packing': 'Manual packing message',
   'review-reports': 'Review stock reports', 'delete-order': 'Delete order', pdf: 'View invoice PDF',
 });
 
@@ -66,6 +66,12 @@ export function canShareCourierMessage(order) {
 export function canCopyCourierFromList(order) {
   return ['Processing', 'Shipping'].includes(order.status) && !isOrderStockFinalized(order) &&
     !order.stockReturn?.task && canShareCourierMessage(order);
+}
+
+export function canShareWithCourier(order) {
+  if (!order || !canCopyCourierFromList(order)) return false;
+  if (order.fulfillment) return order.fulfillment.method === 'courier';
+  return !order.deliveryMovement?.departedAt || Boolean(order.deliveryMovement.slotsReturnedAt);
 }
 
 export function getAdminDeliveryAction(order) {
@@ -268,6 +274,15 @@ function preparationFor(order, f) {
 function deliveryFor(order, f) {
   if (order.fulfillment?.action === 'receipt') return display(order.fulfillment.label,
     order.courierPickupState === 'review_booking' ? 'Also review courier booking' : 'Awaiting receipt', 'active', 'delivery');
+  if (order.fulfillment?.method === 'courier' && f.isShipping) {
+    const plan = order.fulfillment;
+    const name = plan.courierName || order.courierBooking?.courierName || '';
+    if (plan.unavailable) return display('Courier unavailable', name, 'problem', 'delivery');
+    if (order.courierPickupState === 'review_booking') return display('Review booking', name, 'followUp', 'delivery');
+    if (order.courierPickupState === 'booked') return display(plan.ready ? 'Awaiting courier pickup' : 'Pickup booked', name, 'active', 'delivery');
+    if (order.courierPickupState === 'needs_pickup') return display('Needs courier pickup', name, 'followUp', 'delivery');
+    return display(name ? 'Courier assigned' : 'External courier', name || 'Decide later', 'active', 'delivery');
+  }
   if (order.fulfillment && f.isShipping && !['receipt','review_booking','arrange_pickup'].includes(order.fulfillment.action)) {
     const plan = order.fulfillment;
     const detail = plan.issue || (plan.returned ? 'Back in store' : plan.ready ? 'Ready for handoff' : 'After preparation');
@@ -336,7 +351,7 @@ export function getAdminOrderActionState(order, now = Date.now()) {
   if (order.hasWorkerWork === true) secondary.push(buildAction(ADMIN_ORDER_ACTION_IDS.PHOTOS_NOTES));
   if (order.courierPickupState !== 'review_plan' && canChangeDeliveryMethod(order)) secondary.push(buildAction('delivery-method'));
   secondary.push(buildAction('delivery-details'), buildAction('copy-summary'));
-  if (canCopyCourierFromList(order)) secondary.push(buildAction(ADMIN_ORDER_ACTION_IDS.COPY_COURIER));
+  if (canShareWithCourier(order)) secondary.push(buildAction(ADMIN_ORDER_ACTION_IDS.SHARE_COURIER));
   if (active && !inDelivery && !published && (!order.fulfillment || (order.fulfillment.manual && !order.packedAt))) secondary.push(buildAction('legacy-packing'));
   if (!billing.hasInvoice && canCreateOrderInvoice(order, false)) secondary.push(buildAction('create-invoice'));
   const deliveryActions = getOrderDeliveryActions(order);
@@ -356,4 +371,41 @@ export function getAdminOrderActionState(order, now = Date.now()) {
     fulfillment, preparation, delivery, billing, stock, primaryAction,
     secondaryActions: secondary.filter(action => { if (seen.has(action.id)) return false; seen.add(action.id); return true; }),
   };
+}
+
+// Place already-authorized actions once for both the table and the mobile cards.
+export function getAdminOrderRowState(order, work = 'all', now = Date.now()) {
+  const state = getAdminOrderActionState(order, now);
+  const returning = Boolean(order.stockReturn?.task);
+  const delivery = getAdminDeliveryAction(order);
+  const deliveryLabel = delivery === 'fulfillment' ? 'Delivery options' : adminDeliveryLabels[delivery];
+  const deliveryFirst = ['courierPickup', 'toDeliver', 'deliveryAttention'].includes(work);
+  const inDelivery = id => Object.hasOwn(ORDER_DELIVERY_EVENTS, id) ||
+    ['delivery-assignment', 'delivery-details', 'delivery-method'].includes(id);
+  const packing = ['send-worker', 'view-packing', 'review-help'];
+  let action = state.primaryAction;
+  const preparation = !returning && packing.includes(action?.id) ? action : null;
+  // Pending reports already have a direct link in Stock.
+  const stockReview = action?.id === 'review-reports';
+  if (preparation || stockReview || inDelivery(action?.id) || action?.quiet) action = null;
+  const candidates = state.secondaryActions.filter(({ id }) =>
+    !inDelivery(id) && id !== 'open-order' &&
+    !(returning && ['assignment', 'legacy-packing', 'send-worker'].includes(id)));
+  if (!action && !preparation && !returning && !stockReview) {
+    action = candidates.find(item => item.id === 'create-invoice') ||
+      candidates.find(item => item.id === 'add-payment');
+  }
+  const groups = { Order: [], Fulfillment: [], Billing: [], '': [] };
+  for (const item of candidates) {
+    if (item.id === action?.id) continue;
+    if (item.danger) groups[''].push(item);
+    else if (item.id === 'copy-summary') groups.Order.push(item);
+    else if (['create-invoice', 'add-payment'].includes(item.id)) groups.Billing.push(item);
+    else groups.Fulfillment.push(item);
+  }
+  const emphasizeDelivery = !returning && Boolean(deliveryLabel) &&
+    (deliveryFirst || (!action && !preparation && !['details','history','fulfillment'].includes(delivery))) &&
+    (!action || ['create-invoice', 'add-payment'].includes(action.id)) && preparation?.id !== 'review-help';
+  return { ...state, row: { action, preparation, delivery, deliveryLabel, emphasizeDelivery,
+    groups: Object.entries(groups).filter(([, items]) => items.length).map(([label, items]) => ({ label, items })) } };
 }
