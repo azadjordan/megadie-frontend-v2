@@ -302,14 +302,19 @@ function deliveryFor(order, f) {
   return display('Pending', 'After preparation', 'neutral', 'delivery');
 }
 
-function stockFor(order, f, operationalAction) {
-  const checksKnown = Number.isInteger(order.stockChecksPending) && order.stockChecksPending >= 0;
-  let result;
-  if (f.stockFinalized && !f.isDelivered && !f.isCancelled) result = display('Needs review', 'Stock deducted before delivery.', 'problem', 'problem');
-  else if (f.stockFinalized) result = display('Deducted', '', 'complete', 'complete');
-  else if (f.isCancelled) result = display('Not required', '', 'neutral', 'cancelled');
-  else result = display('Pending', operationalAction?.id === 'finalize-stock' ? '' : !f.isDelivered ? 'After delivery' : !order.invoice ? 'After invoice' : !f.isAllocated ? 'Reservations need review' : 'After packing confirmation', operationalAction?.id === 'finalize-stock' ? 'followUp' : 'neutral', 'reservation');
-  return { ...result, checksKnown, checksPending: checksKnown ? order.stockChecksPending : null };
+function stockFor(order, f, action) {
+  // Allocation totals include deducted items, so terminal states take precedence.
+  if (f.stockFinalized) return display('Deducted', '', 'complete', 'complete');
+  if (f.isCancelled) return display('Not required', '', 'neutral', 'cancelled');
+  if (order.stockReturn?.releasedAt) return display('Released', '', 'neutral', 'reservation');
+  if (order.stockReturn?.task) return display(f.allocationLabel, 'Return in progress', 'neutral', 'reservation');
+  if (f.allocationStatus === 'PartiallyAllocated') return display('Partially reserved', '', 'followUp', 'reservation');
+  if (!f.isAllocated) return display('Not reserved', '', 'neutral', 'reservation');
+  if (f.isDelivered && action?.id === 'finalize-stock') {
+    return display('Ready to deduct', 'Fully reserved', 'followUp', 'reservation');
+  }
+  const awaitingInvoice = f.isDelivered && action?.id === 'create-invoice';
+  return display('Reserved', awaitingInvoice ? 'Awaiting invoice' : 'Deduction pending', 'complete', 'reservation');
 }
 
 function reviewAction(reason, tab = '') {
@@ -322,7 +327,10 @@ export function getAdminOrderActionState(order, now = Date.now()) {
   const operational = getAdminOrderPrimaryAction(order);
   const preparation = preparationFor(order, fulfillment);
   const delivery = deliveryFor(order, fulfillment);
-  const stock = stockFor(order, fulfillment, operational);
+  const checksKnown = Number.isInteger(order.stockChecksPending) && order.stockChecksPending >= 0;
+  const checksPending = checksKnown ? order.stockChecksPending : null;
+  const earlyDeduction = fulfillment.stockFinalized && !fulfillment.isDelivered && !fulfillment.isCancelled
+    ? display('Needs review', 'Stock deducted before delivery.', 'problem', 'problem') : null;
   const published = Boolean(order.packingSentAt);
   const inDelivery = Boolean(order.deliveryMovement?.departedAt && !order.deliveryMovement?.slotsReturnedAt);
   const active = !fulfillment.isCancelled && !fulfillment.isDelivered && !fulfillment.stockFinalized;
@@ -332,22 +340,25 @@ export function getAdminOrderActionState(order, now = Date.now()) {
   // inconsistencies still need review, even if the server has no routine action.
   if (billing.tone === 'problem' && billing.label !== 'Overdue') primaryAction = reviewAction(billing.detail || billing.label, 'invoice');
   else if (preparation.tone === 'problem') primaryAction = preparation.label === 'Needs help' ? buildAction('review-help') : reviewAction(preparation.detail, 'stock');
-  else if (stock.tone === 'problem') primaryAction = reviewAction(stock.detail, 'stock');
+  else if (earlyDeduction) primaryAction = reviewAction(earlyDeduction.detail, 'stock');
   else if (!fulfillment.isCancelled && order.listReviewReason) primaryAction = reviewAction(order.listReviewReason, operational?.tab);
   else if (!operational) {
-    if (stock.checksPending > 0) primaryAction = buildAction('review-reports');
+    if (checksPending > 0) primaryAction = buildAction('review-reports');
     else if (!fulfillment.isCancelled && billing.hasInvoice && (!billing.hasBalanceData || billing.invoice?.status !== 'Issued')) primaryAction = reviewAction(billing.detail || 'Review billing.', 'invoice');
-    else if (!stock.checksKnown) primaryAction = reviewAction('Stock check status unavailable.', 'stock');
+    else if (!checksKnown) primaryAction = reviewAction('Stock check status unavailable.', 'stock');
     else if (!fulfillment.isCancelled && billing.payable) primaryAction = buildAction('add-payment');
     else primaryAction = buildAction('open-order', { quiet: true });
   }
+
+  // A review can supersede the server's routine invoice or deduction action.
+  const stock = { ...(earlyDeduction || stockFor(order, fulfillment, primaryAction)), checksKnown, checksPending };
 
   const secondary = [buildAction('open-order')];
   if (active && fulfillment.isShipping) secondary.push(buildAction('delivery-assignment'));
   const paymentAction = getAdminOrderBillingAction(order);
   if (paymentAction) secondary.push(paymentAction);
   if (active && !inDelivery && fulfillment.isShipping) secondary.push(buildAction('assignment', { label: published ? 'Packing worker' : 'Assign packing' }));
-  if (published || stock.checksPending > 0) secondary.push(buildAction('view-packing', { label: active ? 'View packing' : 'Packing history' }));
+  if (published || checksPending > 0) secondary.push(buildAction('view-packing', { label: active ? 'View packing' : 'Packing history' }));
   if (order.hasWorkerWork === true) secondary.push(buildAction(ADMIN_ORDER_ACTION_IDS.PHOTOS_NOTES));
   if (order.courierPickupState !== 'review_plan' && canChangeDeliveryMethod(order)) secondary.push(buildAction('delivery-method'));
   secondary.push(buildAction('delivery-details'), buildAction('copy-summary'));

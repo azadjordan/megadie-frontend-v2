@@ -98,7 +98,8 @@ test('deduction and stock reports stay independent; report review precedes payme
   assert.equal(result.primaryAction.id, 'review-reports');
   assert.equal(result.secondaryActions.filter(action => action.id === 'add-payment').length, 1);
   const pending = state({ ...delivered, stockFinalizedAt: null, listAction: 'finalize-stock', stockChecksPending: 1, invoice: unpaid });
-  assert.equal(pending.stock.label, 'Pending');
+  assert.equal(pending.stock.label, 'Ready to deduct');
+  assert.equal(pending.stock.detail, 'Fully reserved');
   assert.equal(pending.stock.tone, 'followUp');
   assert.equal(pending.primaryAction.id, 'finalize-stock');
 });
@@ -256,4 +257,31 @@ test('stock review stays on its existing stock link', () => {
   const row = rowFor({ ...delivered, stockChecksPending: 2 });
   assert.equal(row.action, null);
   assert.ok(!menuIds(row).includes('review-reports'));
+});
+
+test('stock distinguishes reservations, release and deduction without inferring release from cancellation', () => {
+  const cases = [
+    [{ status: 'Processing', allocationStatus: 'Unallocated' }, 'Not reserved', '', 'neutral'],
+    [{ ...packed, packedAt: null, allocationStatus: 'PartiallyAllocated' }, 'Partially reserved', '', 'followUp'],
+    [packed, 'Reserved', 'Deduction pending', 'complete'],
+    [{ ...packed, status: 'Delivered', listAction: 'create-invoice' }, 'Reserved', 'Awaiting invoice', 'complete'],
+    [{ ...packed, stockReturn: { task: 'r' }, listAction: null }, 'Reserved', 'Return in progress', 'neutral'],
+    [{ ...packed, stockReturn: { task: 'r', releasedAt: '2026-11-15' }, allocationStatus: 'Unallocated', packedAt: null }, 'Released', '', 'neutral'],
+    [{ status: 'Cancelled', allocationStatus: 'Unallocated' }, 'Not required', '', 'neutral'],
+    [delivered, 'Deducted', '', 'complete'],
+  ];
+  for (const [order, label, detail, tone] of cases) {
+    const stock = state(order).stock;
+    assert.deepEqual([stock.label, stock.detail, stock.tone], [label, detail, tone]);
+  }
+});
+
+test('a blocking review takes priority over deduction readiness', () => {
+  const blocked = state({ ...delivered, stockFinalizedAt: null, listAction: 'finalize-stock', listReviewReason: 'Check order' });
+  assert.equal(blocked.primaryAction.id, 'open-order');
+  assert.equal(blocked.stock.label, 'Reserved');
+  assert.equal(blocked.stock.detail, 'Deduction pending');
+  const early = state({ ...packed, invoice: paid, stockFinalizedAt: delivered.stockFinalizedAt });
+  assert.equal(early.stock.label, 'Needs review');
+  assert.equal(early.primaryAction.tab, 'stock');
 });
