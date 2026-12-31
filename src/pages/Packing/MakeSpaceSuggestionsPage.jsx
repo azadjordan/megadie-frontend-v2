@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiMoreHorizontal, FiRefreshCw } from 'react-icons/fi';
 import PackingDialog from '../../components/packing/PackingDialog';
-import { MakeSpaceHistory, OpenMakeSpaceMove, MoveSteps, MoveItems } from '../../components/packing/MakeSpaceWork';
+import { OpenMakeSpaceMove, MoveSteps, MoveItems } from '../../components/packing/MakeSpaceWork';
 import { useCheckMakeSpaceMutation, useRestoreMakeSpaceMutation, useSkipMakeSpaceMutation, useStartMakeSpaceMutation } from '../../features/packing/makeSpaceApiSlice';
 import { packingSecondary, workerPrimary } from '../../utils/packing';
 import { moveError, newMoveRequest, shortSlot } from '../../utils/makeSpace';
@@ -91,7 +91,7 @@ export default function MakeSpaceSuggestionsPage({ overview, online, checking })
     refetch();
   }
 
-  return <div className="mx-auto max-w-xl space-y-6">
+  return <div className="space-y-6">
     {data?.active && <OpenMakeSpaceMove job={data.active} />}
     {!data && isFetching && <p role="status" className="text-sm text-slate-500">Checking current stock…</p>}
     {!online && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">Offline. Reconnect to review current suggestions.</p>}
@@ -147,7 +147,6 @@ export default function MakeSpaceSuggestionsPage({ overview, online, checking })
       {routes.length > 1 && <button type="button" className={packingSecondary + ' w-full'} disabled={menuBusy}
         onClick={() => { setSelected(routes[(index + 1) % routes.length].token); setWarning(''); }}>Choose another</button>}
     </section>}
-    {data && <MakeSpaceHistory />}
     {review && <PackingDialog title={shortSlot(review.source.label) + ' → ' + shortSlot(review.steps[0].destination.label)} onClose={() => { setReview(null); setWarning(''); }} busy={startState.isLoading}
       footer={<button className={workerPrimary + ' w-full'} disabled={!editable || changedRoute || startState.isLoading} onClick={startMove}>{startState.isLoading ? 'Starting…' : 'Check slots'}</button>}>
       <div className="space-y-3">

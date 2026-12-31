@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSelector } from 'react-redux';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import PackingDialog from '../../components/packing/PackingDialog';
 import OrganizeStockTask from '../../components/packing/OrganizeStockTask';
 import WorkerBackLink from '../../components/packing/WorkerBackLink';
@@ -92,6 +92,10 @@ function ProblemDialog({ step, staged, mode, placementIndex, busy, error, onClos
 }
 
 function WorkerMove({ id, storageKey }) {
+  const { state } = useLocation();
+  const returnTo = state?.inventoryHistory
+    ? '/packing/inventory/recent' + (state.inventoryHistory === 'moves' ? '?show=moves' : '')
+    : '/packing/make-space';
   const query = useGetMakeSpaceJobQuery(id, { refetchOnFocus: true, refetchOnReconnect: true });
   const [update, mutation] = useUpdateMakeSpaceMutation();
   const [pending, setPending] = useState(() => pendingRequest(storageKey));
@@ -151,7 +155,7 @@ function WorkerMove({ id, storageKey }) {
     }
   }
 
-  if (!job) return <div className="space-y-3"><WorkerBackLink to="/packing/make-space" />
+  if (!job) return <div className="space-y-3"><WorkerBackLink to={returnTo} />
     <p role={query.isError ? 'alert' : 'status'}>{query.isError ? moveError(query.error) : 'Loading move…'}</p></div>;
   const step = job.steps[0];
   const actionable = !uncertain && !query.isFetching && !query.isError;
@@ -164,7 +168,7 @@ function WorkerMove({ id, storageKey }) {
   }
 
   if (job.phase) return <div className="mx-auto max-w-xl space-y-4">
-    {!(job.staged && job.state === 'active' && job.phase === 'verify' && !job.partial) && <WorkerBackLink to="/packing/make-space" />}
+    {!(job.staged && job.state === 'active' && job.phase === 'verify' && !job.partial) && <WorkerBackLink to={returnTo} />}
     {(!job.staged || job.state !== 'active') && <header>
       <p className="text-sm font-semibold text-indigo-700">Organize Stock · {moveStatus(job)}</p>
       {!job.staged && <h1 className="text-xl font-bold">{job.source.label} → {job.originalSteps[0].destination.label}</h1>}
@@ -177,7 +181,7 @@ function WorkerMove({ id, storageKey }) {
       <button className={packingSecondary} disabled={busy} onClick={() => send(null, uncertain)}>Check save and retry</button>
     </section>}
     <div className={uncertain ? 'hidden' : 'space-y-4'}>
-      <OrganizeStockTask job={job} lastCount={lastCount?.requestId === job.lastAttempt ? lastCount?.slotId : undefined}
+      <OrganizeStockTask job={job} returnTo={returnTo} lastCount={lastCount?.requestId === job.lastAttempt ? lastCount?.slotId : undefined}
         authorized={authorized === job.version} busy={busy || !actionable} send={send}
         openDialog={mode => { setError(''); setDialog(mode); }} />
     </div>
@@ -186,7 +190,7 @@ function WorkerMove({ id, storageKey }) {
   </div>;
 
   return <div className="mx-auto max-w-xl space-y-4">
-    <WorkerBackLink to="/packing/make-space" />
+    <WorkerBackLink to={returnTo} />
     <header>
       <p className="text-sm font-medium text-indigo-700">Organize Stock · {moveStatus(job)}</p>
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{finish ? 'Check ' : terminal ? '' : 'Free '}{job.source.label}</h1>

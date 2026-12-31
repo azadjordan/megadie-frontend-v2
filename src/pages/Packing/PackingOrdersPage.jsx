@@ -72,9 +72,10 @@ function OrderCard({ order, refresh }) {
   </article>;
 }
 
-export default function PackingOrdersPage() {
+// Keep the worker navigation mounted across all order and inventory tabs.
+export default function PackingOrdersPage({ inventory = false }) {
   const isAdmin = useSelector(state => Boolean(state.auth.userInfo?.isAdmin));
-  return isAdmin ? <AdminPackingOrdersPage /> : <WorkerWorkPage />;
+  return isAdmin && !inventory ? <AdminPackingOrdersPage /> : <WorkerWorkPage />;
 }
 
 function AdminPackingOrdersPage() {

@@ -154,7 +154,7 @@ function StagedMove({ job, busy, send, openDialog, authorized, lastCount }) {
   </>;
 }
 
-export default function OrganizeStockTask({ job, authorized, send, busy, openDialog, lastCount }) {
+export default function OrganizeStockTask({ job, returnTo, authorized, send, busy, openDialog, lastCount }) {
   const [restore, setRestore] = useState(false);
   const [checked, setChecked] = useState(false);
   const step = job.steps[0];
@@ -176,7 +176,7 @@ export default function OrganizeStockTask({ job, authorized, send, busy, openDia
     {job.closedReason === 'follow_up' && <Link className={secondary} to={'/packing/check-slots/' + job.inspection}>Continue in Check Slots</Link>}
     {receipt && <details className="text-left text-sm"><summary>Original placement in {receipt.destination.label}</summary>
       <MoveItems items={receipt.items} /></details>}
-    <Link className={primary} to="/packing/make-space">Done</Link>
+    <Link className={primary} to={returnTo}>Done</Link>
     {receipt && job.closedReason !== 'restored' && <button className={secondary} disabled={busy} onClick={() => openDialog('wrong')}>Report wrong slot or quantity</button>}
   </section>;
   if (job.staged && job.phase === 'checking' && job.check?.state === 'checking') {

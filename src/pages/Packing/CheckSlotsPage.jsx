@@ -48,7 +48,7 @@ export default function CheckSlotsPage({ online, moving }) {
     <p role={query.isError ? 'alert' : 'status'}>{query.isError ? moveError(query.error) : 'Loading slot inspections…'}</p>
     {query.isError && <button className={packingSecondary} onClick={query.refetch}>Retry</button>}
   </div>;
-  return <div className="mx-auto max-w-xl space-y-4">
+  return <div className="space-y-4">
     <div className="flex items-center justify-between">
       <h2 className="text-xl font-semibold">Slot checks</h2>
       <button type="button" className={packingSecondary} disabled={busy} onClick={query.refetch} aria-label="Refresh slots"><FiRefreshCw className={query.isFetching ? 'animate-spin' : ''} /></button>

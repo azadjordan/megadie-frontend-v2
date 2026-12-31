@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useGetMakeSpaceHistoryQuery } from '../../features/packing/makeSpaceApiSlice';
+import { ResumeMove } from './WorkNavigation';
 import { packingSecondary, workerPrimary } from '../../utils/packing';
 import { moveStatus, shortSlot } from '../../utils/makeSpace';
 
@@ -48,8 +48,11 @@ export function RouteDetails({ route, label = 'Take to' }) {
 export function OpenMakeSpaceMove({ job }) {
   const nextStep = job.steps[0];
   const issue = job.state === 'issue';
-  const nextAction = issue ? 'Waiting for admin review' : job.phase ?
-    job.source.label + ' → ' + job.originalSteps[0].destination.label :
+  if (job.phase && !issue) return <ResumeMove move={{
+    id: job.id, state: job.state, phase: job.phase,
+    source: job.source.label, destination: job.originalSteps[0].destination.label,
+  }} />;
+  const nextAction = issue ? 'Waiting for admin review' :
     job.state === 'paused' && nextStep ? 'Review the current route before lifting stock.' :
       nextStep ? `Next stop · ${nextStep.destination.label}` : `Check that ${job.source.label} is empty`;
   return <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
@@ -60,32 +63,5 @@ export function OpenMakeSpaceMove({ job }) {
     <Link className={issue ? packingSecondary : workerPrimary} to={'/packing/make-space/' + job.id}>
       {issue ? 'View issue' : 'Continue move'}
     </Link>
-  </section>;
-}
-
-const historyDate = new Intl.DateTimeFormat(undefined, { timeZone: 'Asia/Dubai', dateStyle: 'medium', timeStyle: 'short' });
-
-export function MakeSpaceHistory() {
-  const history = useGetMakeSpaceHistoryQuery(undefined, { refetchOnFocus: true, refetchOnReconnect: true });
-  return <section aria-label="Move history" className="space-y-2">
-    <h2 className="text-lg font-semibold text-slate-900">Move history</h2>
-    {history.isLoading && <p role="status" className="text-sm text-slate-600">Loading move history…</p>}
-    {history.isError && <p role="alert" className="text-sm text-slate-600">Could not load move history. <button type="button" className="underline" onClick={history.refetch}>Retry</button></p>}
-    {history.data?.length === 0 && <p className="text-sm text-slate-600">No recorded moves yet.</p>}
-    {history.data?.map(job => {
-      const corrected = job.resolutions?.some(resolution => resolution.from);
-      const destinations = [...new Set(job.placements.map(placement => placement.destination.label))].join(', ');
-      return <Link key={job.id} to={'/packing/make-space/' + job.id}
-        className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 hover:border-indigo-400">
-        <span>
-          <span className="block font-semibold text-slate-900">{job.source.label}</span>
-          <span className="block text-sm text-slate-600">{corrected ? 'Placement corrected' : 'Saved in ' + destinations}</span>
-        </span>
-        <span className="text-right text-sm text-slate-600">
-          <span className="block font-medium">{moveStatus(job)}</span>
-          <span>{historyDate.format(new Date(job.closedAt))}</span>
-        </span>
-      </Link>;
-    })}
   </section>;
 }

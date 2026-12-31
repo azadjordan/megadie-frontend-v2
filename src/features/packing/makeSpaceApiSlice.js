@@ -44,6 +44,7 @@ const makeSpaceApi = apiSlice.injectEndpoints({
       query: () => '/packing/make-space/history',
       transformResponse: data,
       providesTags: ['MakeSpace'],
+      keepUnusedDataFor: 0,
     }),
     getAdminMakeSpace: builder.query({
       query: (params = {}) => ({ url: '/inventory/make-space', params }),

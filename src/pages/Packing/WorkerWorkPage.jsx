@@ -7,6 +7,7 @@ import { useGetMakeSpaceOverviewQuery } from '../../features/packing/makeSpaceAp
 import { packingSecondary, subscribePackingNetwork } from '../../utils/packing';
 import ActiveWorkCard from '../../components/packing/ActiveWorkCard';
 import RecentWork from '../../components/packing/RecentWork';
+import RecentInventory from '../../components/packing/RecentInventory';
 import StockReturnHistory from '../../components/packing/StockReturnHistory';
 import MakeSpaceSuggestionsPage from './MakeSpaceSuggestionsPage';
 import CheckSlotsPage from './CheckSlotsPage';
@@ -18,10 +19,13 @@ export default function WorkerWorkPage() {
   const location = useLocation();
   const userId = useSelector(state => state.auth.userInfo?._id);
   const canCheckSlots = useSelector(state => Boolean(state.auth.userInfo?.isWorker));
-  const makeSpace = location.pathname.replace(/\/$/, '') === '/packing/make-space';
-  const checkSlots = location.pathname.replace(/\/$/, '') === '/packing/check-slots';
-  const recent = !makeSpace && !checkSlots && params.get('tab') === 'recent';
-  const active = !makeSpace && !checkSlots && !recent;
+  const path = location.pathname.replace(/\/$/, '');
+  const makeSpace = path === '/packing/make-space';
+  const checkSlots = path === '/packing/check-slots';
+  const inventoryRecent = path === '/packing/inventory/recent';
+  const orders = !makeSpace && !checkSlots && !inventoryRecent;
+  const recent = orders && params.get('tab') === 'recent';
+  const active = orders && !recent;
   const pages = Object.fromEntries(['todoPage', 'waitingPage'].filter(key => /^[1-9]\d{0,4}$/.test(params.get(key) || '')).map(key => [key, params.get(key)]));
   const query = useGetActiveWorkerWorkQuery(pages, { pollingInterval: active ? 15000 : 30000, skipPollingIfUnfocused: true, refetchOnReconnect: true, refetchOnFocus: true, refetchOnMountOrArgChange: true });
   const { refetch } = query;
@@ -82,12 +86,12 @@ export default function WorkerWorkPage() {
   }, [recent, refetch, setParams]);
 
   useEffect(() => {
-    if (!groups || restored.current) return;
+    if (!orders || !groups || restored.current) return;
     restored.current = true;
     if (!location.state?.restoreWorkScroll) return;
     const frame = requestAnimationFrame(() => window.scrollTo(0, Number(sessionStorage.getItem(scrollKey)) || 0));
     return () => cancelAnimationFrame(frame);
-  }, [groups, location.state, scrollKey]);
+  }, [orders, groups, location.state, scrollKey]);
   const rememberScroll = () => sessionStorage.setItem(scrollKey, String(window.scrollY));
   function changePage(key, page) {
     const next = new URLSearchParams(params); next.delete('tab'); next.set(key + 'Page', String(page)); setParams(next);
@@ -97,7 +101,7 @@ export default function WorkerWorkPage() {
     const { data, pagination } = groups[key];
     return <section aria-label={title} className="space-y-3">
       <h2 className="sr-only">{title} {pagination.total}</h2>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         {data.map((card, index) => <ActiveWorkCard key={card.returnId || card.orderId} card={card}
           primary={key === 'todo' && index === 0 && !moving} refresh={query.refetch}
           returnTo={returnTo} onNavigate={rememberScroll} />)}
@@ -115,12 +119,14 @@ export default function WorkerWorkPage() {
   const waiting = groups?.waiting.pagination.total || 0;
   return <div className="space-y-4">
     <h1 className="sr-only">My work</h1>
-    <WorkNavigation {...{ active, recent, checkSlots, makeSpace, canCheckSlots, canMakeSpace, inventoryTo, activeTab, todoCount }}
+    <WorkNavigation {...{ active, recent, checkSlots, makeSpace, inventoryRecent, canCheckSlots, canMakeSpace, inventoryTo, activeTab, todoCount }}
       activeTo={'/packing' + (activeSearch ? '?' + activeSearch : '')}
       recentTo={'/packing?' + createSearchParams({ ...pages, tab: 'recent' })}
       refresh={query.refetch} busy={query.isFetching || !online} />
     <ResumeWork resume={resume} checkSlots={checkSlots} makeSpace={makeSpace} />
-    {makeSpace ? canMakeSpace ? <MakeSpaceSuggestionsPage overview={overview} checking={checking} online={online} /> :
+    {inventoryRecent ? query.isLoading ? <p role="status">Loading inventory history…</p> :
+      canCheckSlots && !denied ? <RecentInventory canMakeSpace={canMakeSpace} /> : <p role="alert">Worker access required.</p> :
+      makeSpace ? canMakeSpace ? <MakeSpaceSuggestionsPage overview={overview} checking={checking} online={online} /> :
       <p role="status" className="text-sm text-slate-600">{query.isLoading ? 'Loading Organize Stock…' : 'Organize Stock is unavailable.'}</p> :
       checkSlots ? canCheckSlots ? <CheckSlotsPage moving={moving} online={online} /> : <p className="text-sm text-slate-600">Worker access required.</p> :
       recent ? <><RecentWork /><StockReturnHistory /></> : <>

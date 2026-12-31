@@ -5,6 +5,12 @@ const tags = ['SlotInspection', 'Slot', 'SlotItem', 'OrderAllocation', 'MakeSpac
 const changed = result => result ? tags : [];
 const slotInspectionApi = apiSlice.injectEndpoints({
   endpoints: builder => ({
+    getWorkerInspectionHistory: builder.query({
+      query: () => '/packing/check-slots/history',
+      transformResponse: data,
+      providesTags: ['SlotInspection'],
+      keepUnusedDataFor: 0,
+    }),
     getInspectionOverview: builder.query({
       query: () => '/packing/check-slots?progress=0',
       transformResponse: data,
@@ -44,6 +50,6 @@ const slotInspectionApi = apiSlice.injectEndpoints({
   }),
 });
 
-export const { useGetInspectionOverviewQuery, useStartInspectionMutation, useGetInspectionQuery,
+export const { useGetInspectionOverviewQuery, useGetWorkerInspectionHistoryQuery, useStartInspectionMutation, useGetInspectionQuery,
   useUpdateInspectionMutation, useSearchInspectionProductsQuery, useGetAdminInspectionsQuery,
   useGetAdminInspectionHistoryQuery } = slotInspectionApi;
