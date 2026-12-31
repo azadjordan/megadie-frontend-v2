@@ -9,10 +9,11 @@ const tab = 'inline-flex min-h-12 items-center gap-2 border-b-2 px-1 text-sm fon
 const current = selected => selected ? 'page' : undefined;
 
 export default function WorkNavigation({ active, recent, checkSlots, makeSpace, canCheckSlots, canMakeSpace,
-  activeTo, recentTo, activeTab, todoCount, refresh, busy }) {
+  activeTo, recentTo, inventoryTo, activeTab, todoCount, refresh, busy }) {
   const countId = useId();
   const orders = active || recent;
   const inventory = canCheckSlots || canMakeSpace || makeSpace;
+  const inventoryLabel = <><FiGrid aria-hidden="true" />Inventory</>;
   const badge = todoCount > 0 && <span className="rounded-full bg-indigo-700 px-1.5 py-0.5 text-xs text-white">{todoCount}</span>;
   const sectionClass = on => area + (on ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:bg-white/60');
   const tabClass = on => tab + (on ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-slate-600');
@@ -22,10 +23,9 @@ export default function WorkNavigation({ active, recent, checkSlots, makeSpace, 
         <FiClipboard aria-hidden="true" />Orders{badge}
       </Link>
       {todoCount > 0 && <span id={countId} className="sr-only">{todoCount} {todoCount === 1 ? 'task needs' : 'tasks need'} your attention</span>}
-      {inventory && <Link to={canCheckSlots ? '/packing/check-slots' : '/packing/make-space'}
-        aria-current={current(!orders)} className={sectionClass(!orders)}>
-        <FiGrid aria-hidden="true" />Inventory
-      </Link>}
+      {inventory && (inventoryTo
+        ? <Link to={inventoryTo} aria-current={current(!orders)} className={sectionClass(!orders)}>{inventoryLabel}</Link>
+        : <span aria-busy="true" className={sectionClass(!orders)}>{inventoryLabel}</span>)}
     </div>
     <div className="flex items-center gap-5 border-b border-slate-200">
       {orders ? <>
@@ -36,8 +36,8 @@ export default function WorkNavigation({ active, recent, checkSlots, makeSpace, 
           <FiRefreshCw aria-hidden="true" className={busy ? 'animate-spin' : ''} />
         </button>}
       </> : <>
-        {canCheckSlots && <Link to="/packing/check-slots" aria-current={current(checkSlots)} className={tabClass(checkSlots)}>Check Slots</Link>}
-        {(canMakeSpace || makeSpace) && <Link to="/packing/make-space" aria-current={current(makeSpace)} className={tabClass(makeSpace)}>Organize Stock</Link>}
+        {(canMakeSpace || makeSpace) && <Link to="/packing/make-space" aria-current={current(makeSpace)} className={tabClass(makeSpace)}>Organize</Link>}
+        {canCheckSlots && <Link to="/packing/check-slots" aria-current={current(checkSlots)} className={tabClass(checkSlots)}>Check</Link>}
       </>}
     </div>
   </nav>;

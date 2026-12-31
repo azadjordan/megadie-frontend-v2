@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FiMoreHorizontal, FiRefreshCw } from 'react-icons/fi';
 import PackingDialog from '../../components/packing/PackingDialog';
 import { MakeSpaceHistory, OpenMakeSpaceMove, MoveSteps, MoveItems } from '../../components/packing/MakeSpaceWork';
@@ -116,9 +116,10 @@ export default function MakeSpaceSuggestionsPage({ overview, online, checking })
       {!error && !hasSuggestions && <p role="alert" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
         Could not load suggestions. Try Refresh suggestions.
       </p>}
-      {online && !error && hasSuggestions && data.routes.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
-        {data.dismissedAll ? 'Today’s suggestions are hidden.' : 'No suitable moves right now. Check again later.'}
-      </p>}
+      {online && !error && hasSuggestions && data.routes.length === 0 && <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+        <p>{data.dismissedAll ? 'Today’s suggestions are hidden.' : 'No suitable moves right now.'}</p>
+        <Link className={packingSecondary} to="/packing/check-slots">Check slots</Link>
+      </div>}
       {route && <article key={route.source.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div>
           <h3 className="flex items-center justify-center gap-4 text-2xl font-bold text-slate-900">
